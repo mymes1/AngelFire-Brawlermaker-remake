@@ -178,15 +178,6 @@ class ModBuilder(private val game: GameData, private val readTexture: (String) -
                 }
             }
         }
-            if (skill.projectile != null && skill.projectile != style.projectile) {
-                values["Projectile"] = skill.projectile
-                // Take the muzzle flash and sound that belong to the new projectile when we know them.
-                game.styles.firstOrNull { it.projectile == skill.projectile }?.let {
-                    values["AttackEffect"] = it.row["AttackEffect"]
-                    values["ButtonExportName"] = it.row["ButtonExportName"]
-                }
-            }
-        }
         tables.getValue("skills").append(style.row, values)
     }
 

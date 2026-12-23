@@ -73,6 +73,19 @@ projectiles_dict = DEFAULT_PROJECTILES
 brawler_names_list = BRAWLER_NAMES_LIST
 
 
+def find_free_port(start_port: int = 5000) -> int:
+    """Finds an available TCP port."""
+    import socket
+    for p in range(start_port, start_port + 50):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.bind(('0.0.0.0', p))
+                return p
+        except OSError:
+            continue
+    return start_port
+
+
 def run_gui():
     """Initializes and runs the Tkinter Graphical User Interface."""
     global csv_logic_path, csv_localization_path, sc3d_path, chosen_option, active_apk_name, brawler
@@ -81,12 +94,18 @@ def run_gui():
         import tkinter as tk
         from tkinter import filedialog, messagebox, ttk
         from PIL import Image, ImageTk
+        root = tk.Tk()
     except Exception as e:
-        print(f"Tkinter/GUI is not available in this environment: {e}")
-        print("You can run tests via `python3 test.py` or use the brawler_maker package directly.")
+        print(f"Tkinter/GUI display is not available in this environment: {e}")
+        port = find_free_port(5000)
+        print(f"Launching AngelFire Brawler Maker Studio web server on http://0.0.0.0:{port} ...")
+        try:
+            from server import run_server
+            run_server(port=port)
+        except Exception as se:
+            print(f"Web server note: {se}")
+            print("You can run tests via `python3 test.py` or use the brawler_maker package directly.")
         return
-
-    root = tk.Tk()
     taskbar_height = 0
     if is_windows():
         try:

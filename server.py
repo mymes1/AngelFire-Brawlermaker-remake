@@ -766,4 +766,9 @@ def run_server(host: str = "0.0.0.0", port: int = 5000):
 
 
 if __name__ == '__main__':
-    run_server()
+    import argparse
+    parser = argparse.ArgumentParser(description="AngelFire Brawler Maker Studio Server")
+    parser.add_argument('--host', default='0.0.0.0', help='Host to bind')
+    parser.add_argument('--port', type=int, default=5000, help='Port to bind')
+    args, _ = parser.parse_known_args()
+    run_server(host=args.host, port=args.port)

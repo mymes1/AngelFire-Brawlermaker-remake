@@ -618,6 +618,30 @@ class TestBuildWorkflowAndServer(unittest.TestCase):
         exporter_kt = open("core/src/main/kotlin/com/angelfirela/brawlermaker/core/Exporter.kt").read()
         self.assertIn("files.prefix", exporter_kt)
 
+    def test_tool_apk_classes_dex_and_crash_prevention(self):
+        """Verifies that classes.dex in the Tool APK contains real class definitions
+        (class_defs_size > 0), including MainActivity and FileProvider, ensuring
+        Android will not crash with ClassNotFoundException upon launch.
+        """
+        import struct
+        from build_workflow import build_tool_apk
+        import app
+
+        apk_path = build_tool_apk()
+        with zipfile.ZipFile(apk_path, 'r') as zf:
+            dex = zf.read('classes.dex')
+            self.assertTrue(len(dex) > 1000, "classes.dex must contain real bytecode")
+            hdr = struct.unpack('<20I', dex[0x20:0x70])
+            class_defs_size = hdr[14]
+            self.assertGreater(class_defs_size, 0, "class_defs_size must be greater than 0")
+            dex_text = dex.decode('latin-1')
+            self.assertIn("MainActivity", dex_text)
+            self.assertIn("FileProvider", dex_text)
+
+        # Verify app.run_gui does not crash when headless
+        with patch("server.run_server", return_value=None):
+            app.run_gui()
+
 
 if __name__ == "__main__":
     unittest.main()

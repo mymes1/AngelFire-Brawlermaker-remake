@@ -38,4 +38,6 @@ __pycache__/
 /nbsoffline-BrawlerMaker/
 nbsoffline*.apk
 nbsoffline*.zip
+android/bin/
+android/dex/
 
