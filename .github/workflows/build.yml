@@ -9,6 +9,28 @@ on:
   workflow_dispatch:
 
 jobs:
+  inspect-nbsoffline:
+    name: Inspect NBS Offline APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install requests
+
+      - name: Download and Inspect NBS Offline APK
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python inspect_nbsoffline.py
+
   build-exe:
     name: Build Windows Executable (.exe)
     runs-on: windows-latest
