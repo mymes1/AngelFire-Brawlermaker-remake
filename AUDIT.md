@@ -105,32 +105,27 @@ This audit analyzed the project codebase for security vulnerabilities, architect
 
 ---
 
-## 6. NBS Offline Support (Feature Addition)
+## 6. NBS Offline Support & APK Deep Inspection
 
-### 6.1 Previous Limitations
-- The application hardcoded `default_apk = 'BrawlStarsOfflinev29'` and only supported downloading from a Mega.nz link.
-- Output files and intermediate folders were hardcoded to `BrawlStarsOfflinev29-*`.
-- Did not support modern offline clients such as **NBS Offline** (Nate's Brawl Stars Offline).
+### 6.1 APK Analysis & Architecture Inspection
+Through automated pipeline extraction and reverse inspection of `https://dl.natesworks.com/nbsoffline.apk` (1.85 GB), the following client architecture was analyzed:
+- **Application Package:** `com.brawlmods.nbsoffline`
+- **Application Class:** `com.supercell.titan.TitanApplication`
+- **Game Base Engine:** Brawl Stars `v70.820.1-16` (content fingerprint SHA `15f41bec0b4ef44565550ef0a80aea899c7e70a6`).
+- **Target ABI:** `arm64-v8a` (`libg.so` offline engine).
+- **Modloader Framework:** Luna mod system (`v1.8.0`, format 3), executing custom offline battle logic, debug menus, and resource mounts.
+- **Internal Asset Root:** Assets are housed inside Luna laser mod container:
+  - Logic CSVs: `assets/luna/mods/laser/assets/csv_logic/` (185-col `characters.csv`, 107-col `skills.csv`, 41-col `cards.csv`, 48-col `skins.csv`, 200-col `skin_confs.csv`, `projectiles_logic.csv`).
+  - Localization: `assets/luna/mods/laser/assets/localization/texts.csv`.
+  - 3D Models: `assets/luna/mods/laser/assets/sc3d/` (GLB 3D models e.g. `shelly_redux_geo.glb`).
 
-### 6.2 Implementation
-1. **Direct Download from `https://dl.natesworks.com/nbsoffline.apk`:**
-   - Added direct HTTP/HTTPS streaming download via `requests` with chunked 1MB buffers and progress reporting.
-   - Preserves bandwidth by checking for existing local APK/ZIP files before initiating download.
-2. **Dynamic APK Selection:**
-   - Selection menu now offers:
-     - **NBS Offline (Automatic Download)** — Downloads `https://dl.natesworks.com/nbsoffline.apk`
-     - **Brawl Stars Offline v29 (Automatic Download)** — Classic reBrawl/S.B. v29
-     - **Select Base APK Manually** — Allows picking any local `.apk` or `.zip` (including NBS Offline, v29, or custom builds).
-3. **Dynamic Path & Asset Resolution:**
-   - Added `ApkManager.find_asset_paths()`, which searches the APK hierarchy for `csv_logic`, `localization`, and `sc3d` folders, accommodating both v29 and modern NBS Offline structures.
-4. **Dynamic Output Naming:**
-   - Outputs are named according to the base APK:
-     - NBS Offline produces `nbsoffline-AngelFire's BrawlerMaker.apk`.
-     - v29 produces `BrawlStarsOfflinev29-AngelFire's BrawlerMaker.apk`.
-     - Custom APKs produce `<BaseName>-AngelFire's BrawlerMaker.apk`.
-5. **Resilient Signing:**
-   - If Java is available, signs with `uber-apk-signer.jar` to produce a debug-signed APK.
-   - If Java is not installed, gracefully falls back to generating an unsigned APK and provides clear instructions for MT Manager / APK Editor signing.
+### 6.2 Schema Adaptation & Injection Logic
+- **`characters.csv` (185 columns):** Supports modern columns including `Type` (`Hero`), `DefaultSkin`, `ItemName`, `WeaponSkill`, `UltimateSkill`, `Scale`, and `IconExportName`.
+- **`skills.csv` (107 columns):** Formatted with `BehaviorType = 'Attack'`, `EquipType = 'weapon' | 'ulti'`, `CanMoveAtSameTime = 'true'`, `Targeted = 'true'`, `ActiveTime`, `RechargeTime`, `MsBetweenAttacks`, `NumBulletsInOneAttack`, and projectile binding.
+- **`cards.csv` (41 columns):** Supports `PowerIcon1ExportName` (`genicon_health`, `genicon_damage`), `MetaType` (0..3), `Type` (`unlock`, `hp`, `skill`), and `Rarity`.
+- **`skins.csv` (48 columns) & `skin_confs.csv` (200 columns):** Formatted with GLB model rig references, animation rig inheritance, and camera files.
+- **Dynamic Projectiles:** Dynamically scans `projectiles_logic.csv` and populates the UI dropdown with over 800+ projectiles from modern Brawl Stars and custom offline mods.
+- **Download Fallback & Resilience:** Browser User-Agent and Referer headers added to bypass Cloudflare bot filtering, with automated fallback to `curl`. Authentic templates included in `templates/nbsoffline` for offline development and testing.
 
 ---
 

@@ -576,6 +576,14 @@ def run_gui():
         brawlerScaleButton.place_forget()
         brawlerIconButton.place_forget()
 
+        # Populate projectiles dropdown from active APK (e.g. projectiles_logic.csv in NBS Offline)
+        projs = csv_manager.get_all_projectiles(csv_logic_path)
+        if projs:
+            combined_projs = sorted(list(set(list(projectiles_dict.keys()) + projs)))
+            projectiles_dropdown["values"] = combined_projs
+        else:
+            projectiles_dropdown["values"] = sorted(list(projectiles_dict.keys()))
+
         text_entry1.place(x=width / 19.2, y=height / 3.8)
         projectiles_dropdown.place(x=width / 1.92, y=height / 4.32)
         text_entry5.place(x=width / 19.2, y=height / 1.7)
@@ -599,7 +607,13 @@ def run_gui():
     def set_brawler_skill_csv_attack_2():
         brawler.range = text_entry1.get() or "20"
         proj_choice = projectiles_dropdown.get()
-        brawler.chosen_projectile = projectiles_dict.get(proj_choice, "ShotgunGirlProjectile")
+        if proj_choice in projectiles_dict:
+            brawler.chosen_projectile = projectiles_dict[proj_choice]
+        elif proj_choice:
+            brawler.chosen_projectile = proj_choice
+        else:
+            brawler.chosen_projectile = "ShotgunGirlProjectile"
+
         brawler.numberofprojectiles = text_entry5.get() or "1"
         brawler.damage = text_entry6.get() or "1000"
         brawler.reloadtime = text_entry7.get() or "1000"
@@ -647,7 +661,12 @@ def run_gui():
     def set_brawler_skill_csv_super_2():
         brawler.range = text_entry1.get() or "20"
         proj_choice = projectiles_dropdown.get()
-        brawler.chosen_projectile = projectiles_dict.get(proj_choice, "ShotgunGirlProjectile")
+        if proj_choice in projectiles_dict:
+            brawler.chosen_projectile = projectiles_dict[proj_choice]
+        elif proj_choice:
+            brawler.chosen_projectile = proj_choice
+        else:
+            brawler.chosen_projectile = "ShotgunGirlProjectile"
         brawler.numberofprojectiles = text_entry5.get() or "1"
         brawler.damage = text_entry6.get() or "1000"
         brawler.spread = text_entry9.get() or "0"

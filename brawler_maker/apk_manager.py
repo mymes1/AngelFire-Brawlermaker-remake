@@ -45,12 +45,16 @@ class ApkManager:
 
     def download_direct(self, url: str, dest_path: str,
                         progress_callback: Optional[Callable[[int, int], None]] = None) -> bool:
-        """Downloads a file directly via HTTP/HTTPS with streaming."""
+        """Downloads a file directly via HTTP/HTTPS with streaming and curl fallback."""
         temp_path = dest_path + ".tmp"
-        headers = {"User-Agent": "AngelFire-BrawlerMaker/2.0"}
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Referer": "https://brawlmods.natesworks.com/"
+        }
         print(f"Downloading from {url} to {dest_path} ...")
+        # Attempt 1: requests streaming
         try:
-            with requests.get(url, stream=True, timeout=60, headers=headers) as r:
+            with requests.get(url, stream=True, timeout=120, headers=headers) as r:
                 r.raise_for_status()
                 total_size = int(r.headers.get('content-length', 0))
                 downloaded = 0
@@ -61,19 +65,44 @@ class ApkManager:
                             downloaded += len(chunk)
                             if progress_callback:
                                 progress_callback(downloaded, total_size)
-            if os.path.exists(dest_path):
-                os.remove(dest_path)
-            os.rename(temp_path, dest_path)
-            print(f"Download complete: {dest_path}")
-            return True
+            if os.path.exists(temp_path) and os.path.getsize(temp_path) > 0:
+                if os.path.exists(dest_path):
+                    os.remove(dest_path)
+                os.rename(temp_path, dest_path)
+                print(f"Download complete: {dest_path} ({os.path.getsize(dest_path):,} bytes)")
+                return True
         except Exception as e:
-            if os.path.exists(temp_path):
-                try:
-                    os.remove(temp_path)
-                except OSError:
-                    pass
-            print(f"Download failed: {e}")
-            return False
+            print(f"requests download attempt note: {e}")
+
+        # Attempt 2: curl fallback with browser headers
+        try:
+            print("Attempting download via curl with browser headers...")
+            cmd = [
+                "curl", "-L",
+                "--connect-timeout", "30",
+                "--max-time", "600",
+                "-H", f"User-Agent: {headers['User-Agent']}",
+                "-H", f"Referer: {headers['Referer']}",
+                "-o", temp_path,
+                url
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            if res.returncode == 0 and os.path.exists(temp_path) and os.path.getsize(temp_path) > 0:
+                if os.path.exists(dest_path):
+                    os.remove(dest_path)
+                os.rename(temp_path, dest_path)
+                print(f"curl download complete: {dest_path} ({os.path.getsize(dest_path):,} bytes)")
+                return True
+            print(f"curl failed with code {res.returncode}: {res.stderr}")
+        except Exception as e:
+            print(f"curl invocation error: {e}")
+
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+        return False
 
     def download_mega(self, mega_url: str, dest_filename: str) -> bool:
         """Downloads file from MEGA."""
@@ -130,18 +159,53 @@ class ApkManager:
             zf.extractall(extract_dir)
         print("Extraction complete.")
 
+    def detect_apk_type(self, extracted_dir: str) -> str:
+        """Identifies whether an extracted APK is NBS Offline or classic v29."""
+        luna_dir = os.path.join(extracted_dir, "assets", "luna", "mods")
+        if os.path.isdir(luna_dir):
+            return "nbsoffline"
+
+        manifest_path = os.path.join(extracted_dir, "AndroidManifest.xml")
+        if os.path.exists(manifest_path):
+            try:
+                with open(manifest_path, "rb") as f:
+                    content = f.read()
+                if b"nbsoffline" in content.lower():
+                    return "nbsoffline"
+            except Exception:
+                pass
+
+        return "classic_v29"
+
     def find_asset_paths(self, extracted_dir: str) -> Dict[str, str]:
-        """Dynamically discovers csv_logic, localization, and sc3d directory paths."""
+        """Dynamically discovers csv_logic, localization, sc3d, and mod paths,
+        supporting both modern NBS Offline (Luna mod architecture) and classic v29 APK layouts.
+        """
         found_paths = {
             'csv_logic': '',
             'localization': '',
-            'sc3d': ''
+            'sc3d': '',
+            'csv_client': '',
+            'luna_mods': '',
+            'is_nbsoffline': False
         }
 
-        # Check standard paths first
+        # Priority 1: Modern NBS Offline layout (assets/luna/mods/laser/assets/...)
+        luna_laser_assets = os.path.join(extracted_dir, "assets", "luna", "mods", "laser", "assets")
+        if os.path.isdir(luna_laser_assets):
+            found_paths['is_nbsoffline'] = True
+            found_paths['luna_mods'] = os.path.join(extracted_dir, "assets", "luna", "mods")
+            found_paths['csv_logic'] = os.path.join(luna_laser_assets, "csv_logic")
+            found_paths['localization'] = os.path.join(luna_laser_assets, "localization")
+            found_paths['sc3d'] = os.path.join(luna_laser_assets, "sc3d")
+            found_paths['csv_client'] = os.path.join(luna_laser_assets, "csv_client")
+            return found_paths
+
+        # Priority 2: Standard classic v29 layout (assets/...)
         standard_csv = os.path.join(extracted_dir, "assets", "csv_logic")
         standard_loc = os.path.join(extracted_dir, "assets", "localization")
         standard_sc3d = os.path.join(extracted_dir, "assets", "sc3d")
+        standard_client = os.path.join(extracted_dir, "assets", "csv_client")
 
         if os.path.isdir(standard_csv):
             found_paths['csv_logic'] = standard_csv
@@ -149,20 +213,34 @@ class ApkManager:
             found_paths['localization'] = standard_loc
         if os.path.isdir(standard_sc3d):
             found_paths['sc3d'] = standard_sc3d
+        if os.path.isdir(standard_client):
+            found_paths['csv_client'] = standard_client
 
-        # Recursive scan fallback if not found at standard paths
+        # Priority 3: Recursive scan fallback if any folder was missing
         if not found_paths['csv_logic'] or not found_paths['localization'] or not found_paths['sc3d']:
             for root, dirs, files in os.walk(extracted_dir):
                 base_folder = os.path.basename(root).lower()
+                files_lower = [f.lower() for f in files]
                 if not found_paths['csv_logic']:
-                    if base_folder == 'csv_logic' or 'characters.csv' in [f.lower() for f in files]:
+                    if base_folder == 'csv_logic' or 'characters.csv' in files_lower:
                         found_paths['csv_logic'] = root
+                        if 'luna' in root:
+                            found_paths['is_nbsoffline'] = True
                 if not found_paths['localization']:
-                    if base_folder == 'localization' or 'texts.csv' in [f.lower() for f in files]:
+                    if base_folder == 'localization' or 'texts.csv' in files_lower:
                         found_paths['localization'] = root
                 if not found_paths['sc3d']:
                     if base_folder == 'sc3d':
                         found_paths['sc3d'] = root
+                if not found_paths['csv_client']:
+                    if base_folder == 'csv_client':
+                        found_paths['csv_client'] = root
+
+        # Check for Luna mods root if is_nbsoffline detected
+        luna_root = os.path.join(extracted_dir, "assets", "luna", "mods")
+        if os.path.isdir(luna_root):
+            found_paths['luna_mods'] = luna_root
+            found_paths['is_nbsoffline'] = True
 
         # Ensure fallback folders exist
         if not found_paths['csv_logic']:

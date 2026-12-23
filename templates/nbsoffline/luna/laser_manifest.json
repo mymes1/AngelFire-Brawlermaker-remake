@@ -1,0 +1,19 @@
+{
+  "author": "Supercell",
+  "binding": "signature",
+  "contentSha": "15f41bec0b4ef44565550ef0a80aea899c7e70a6",
+  "dependencies": [],
+  "description": "The actual game and modding API.",
+  "device_bound": false,
+  "displayName": "Brawl Stars",
+  "entrypoint": "main.luna",
+  "files": [],
+  "icon": "icon.png",
+  "kdf_shift": 18,
+  "luna_format": 3,
+  "name": "laser",
+  "nativeLibraries": {
+    "android-arm64": "lib/arm64-v8a/libg.so"
+  },
+  "version": "70.820.1-16"
+}

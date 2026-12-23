@@ -476,7 +476,35 @@ def build_game_apk(base_profile: str = APK_NBS_OFFLINE) -> str:
     base_apk_path = os.path.join(os.getcwd(), apk_filename)
 
     if not os.path.exists(base_apk_path):
-        mgr.download_base_apk(base_profile, dest_path=base_apk_path)
+        downloaded = mgr.download_base_apk(base_profile, dest_path=base_apk_path)
+        if not downloaded and os.path.exists("templates/nbsoffline"):
+            print("Base APK not found locally; initializing client structure from templates/nbsoffline...")
+            temp_base_zip = os.path.join(os.getcwd(), f"{base_profile}_base.zip")
+            with zipfile.ZipFile(temp_base_zip, 'w') as zf:
+                # Add Luna laser assets
+                for f in os.listdir("templates/nbsoffline"):
+                    full_p = os.path.join("templates/nbsoffline", f)
+                    if os.path.isfile(full_p):
+                        if f.endswith('.csv'):
+                            if f == 'texts.csv':
+                                zf.write(full_p, f"assets/luna/mods/laser/assets/localization/{f}")
+                            else:
+                                zf.write(full_p, f"assets/luna/mods/laser/assets/csv_logic/{f}")
+                # Add Luna manifests
+                luna_dir = os.path.join("templates", "nbsoffline", "luna")
+                if os.path.isdir(luna_dir):
+                    for mf in os.listdir(luna_dir):
+                        full_mf = os.path.join(luna_dir, mf)
+                        if 'laser_manifest' in mf:
+                            zf.write(full_mf, "assets/luna/mods/laser/manifest.json")
+                        elif 'laser_metadata' in mf:
+                            zf.write(full_mf, "assets/luna/mods/laser/metadata.json")
+                        elif 'nbsoffline_manifest' in mf:
+                            zf.write(full_mf, "assets/luna/mods/nbsoffline/manifest.json")
+                        elif 'nbsoffline_metadata' in mf:
+                            zf.write(full_mf, "assets/luna/mods/nbsoffline/metadata.json")
+                zf.writestr("AndroidManifest.xml", b"<manifest package='com.brawlmods.nbsoffline'/>")
+            base_apk_path = temp_base_zip
 
     build_dir = os.path.join(os.getcwd(), f"build_{base_profile}")
     mgr.extract_apk(base_apk_path, build_dir)

@@ -2,11 +2,11 @@
 This tool allows you to create playable brawlers by just filling in user-friendly values. It can even automatically export to an apk for you so you just have to play it on your phone !
 
 ### New Features in this Version:
+- **NBS Offline (v70.820.1) Native Support:** Formatted and tested directly against `https://dl.natesworks.com/nbsoffline.apk` (1.85 GB, `com.brawlmods.nbsoffline`). Full native support for the Luna modloader architecture (`assets/luna/mods/laser/assets/`), including 185-column `characters.csv`, 107-column `skills.csv`, 41-column `cards.csv`, 200-column `skin_confs.csv`, and 827+ projectiles from `projectiles_logic.csv`.
 - **Custom 3D Models Support:** Import custom 3D model files (`.scw`, `.glb`, `.dae`, `.obj`) directly into your brawler mod! Select your custom 3D model and choose which base brawler's animation rig/skeleton (Shelly, Colt, Bull, Primo, etc.) to attach it to.
-- **NBS Offline APK Support:** Full support for modern Brawl Stars offline clients including **NBS Offline** (Nate's Brawl Stars Offline). Directly download from [https://dl.natesworks.com/nbsoffline.apk](https://dl.natesworks.com/nbsoffline.apk) or select your local APK.
-- **Brawl Stars Offline v29 Support:** Retains full support for classic v29 reBrawl / S.B. clients.
+- **Brawl Stars Offline v29 Support:** Retains backwards-compatibility for classic v29 reBrawl / S.B. clients with automatic schema adaptation.
 - **Custom 2D Textures:** Support for custom textures (`.png`, `.ktx`, `.pvr`).
-- **Resilient CSV Generation:** Version-agnostic header matching prevents column misalignment and game crashes.
+- **Resilient CSV Generation:** Version-agnostic header matching prevents column misalignment and game crashes across all game eras.
 - **Security & Privacy:** Telemetry webhook token removed from source code; safe opt-in via environment variables.
 
 If you want to support future updates

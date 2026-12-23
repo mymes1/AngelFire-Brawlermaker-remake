@@ -1,0 +1,13 @@
+{
+  "version": "70.820.1",
+  "contentSha": "15f41bec0b4ef44565550ef0a80aea899c7e70a6",
+  "dependencies": ["fridagadget@>=1.1.1"],
+  "displayName": "Brawl Stars",
+  "description": "The actual game and modding API.",
+  "icon": "icon.png",
+  "files": [],
+  "nativeLibraries": {
+    "android-arm64": "lib/arm64-v8a/libg.so"
+  },
+  "author": "Supercell"
+}

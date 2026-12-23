@@ -34,8 +34,8 @@ BrawlStarsOfflinev29-AngelFire's BrawlerMaker.apk
 /BrawlStarsOfflinev29-BrawlerMaker
 __pycache__/
 *.py[cod]
-nbsoffline/
-nbsoffline-BrawlerMaker/
+/nbsoffline/
+/nbsoffline-BrawlerMaker/
 nbsoffline*.apk
 nbsoffline*.zip
 

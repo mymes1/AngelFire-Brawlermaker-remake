@@ -41,7 +41,7 @@ class CsvLogicManager:
         # Row 0 is header, Row 1 is types, data starts at Row 2
         for r in rows[2:]:
             if r and r[0].strip() and not r[0].strip().startswith('#'):
-                names.add(r[0].strip())
+                names.add(r[0].strip().strip('\"'))
         return sorted(list(names))
 
     @classmethod
@@ -55,8 +55,23 @@ class CsvLogicManager:
         names = set()
         for r in rows[2:]:
             if r and r[0].strip() and not r[0].strip().startswith('#'):
-                names.add(r[0].strip())
+                names.add(r[0].strip().strip('\"'))
         return sorted(list(names))
+
+    @classmethod
+    def get_all_projectiles(cls, csv_logic_path: str) -> List[str]:
+        """Returns sorted list of all projectile names from projectiles_logic.csv or projectiles.csv."""
+        for filename in ['projectiles_logic.csv', 'projectiles.csv']:
+            p_file = os.path.join(csv_logic_path, filename)
+            if os.path.exists(p_file):
+                rows = cls._read_csv_rows(p_file)
+                if len(rows) >= 3:
+                    names = set()
+                    for r in rows[2:]:
+                        if r and r[0].strip() and not r[0].strip().startswith('#'):
+                            names.add(r[0].strip().strip('\"'))
+                    return sorted(list(names))
+        return []
 
     @classmethod
     def update_localization(cls, localization_folder_path: str, brawler: Brawler):
@@ -81,7 +96,9 @@ class CsvLogicManager:
 
     @classmethod
     def update_cards(cls, csv_logic_path: str, brawler: Brawler):
-        """Appends cards for brawler unlock, health, attack, and super to cards.csv."""
+        """Appends cards for brawler unlock, health, attack, and super to cards.csv,
+        supporting both modern NBS Offline and classic v29 schemas.
+        """
         cards_file = os.path.join(csv_logic_path, 'cards.csv')
         brawlnumber = random.randint(1000, 1999)
 
@@ -93,7 +110,7 @@ class CsvLogicManager:
             # If header is present, populate by column name
             if header:
                 row = [''] * num_cols
-                col_map = {col.lower(): i for i, col in enumerate(header)}
+                col_map = {col.strip().strip('\"').lower(): i for i, col in enumerate(header)}
                 if 'name' in col_map: row[col_map['name']] = name
                 if 'iconswf' in col_map: row[col_map['iconswf']] = 'sc/ui.sc'
                 if 'iconexportname' in col_map: row[col_map['iconexportname']] = export_name
@@ -106,7 +123,9 @@ class CsvLogicManager:
                 if 'powernumbertid' in col_map: row[col_map['powernumbertid']] = p1
                 if 'powernumber2tid' in col_map: row[col_map['powernumber2tid']] = p2
                 if 'powernumber4tid' in col_map: row[col_map['powernumber4tid']] = p4
+                if 'powericon1exportname' in col_map: row[col_map['powericon1exportname']] = p4
                 if 'value4' in col_map: row[col_map['value4']] = str(val4)
+                if 'sortorder' in col_map: row[col_map['sortorder']] = '1'
                 return row
             else:
                 return [name, 'sc/ui.sc', export_name, brawler.brawlername, '', '', str(meta_type), '', c_type,
@@ -170,7 +189,7 @@ class CsvLogicManager:
 
     @classmethod
     def update_characters(cls, csv_logic_path: str, brawler: Brawler):
-        """Appends brawler entry to characters.csv."""
+        """Appends brawler entry to characters.csv, supporting modern NBS Offline and classic v29 schemas."""
         chars_file = os.path.join(csv_logic_path, 'characters.csv')
         rows = cls._read_csv_rows(chars_file)
         header = rows[0] if rows else []
@@ -183,29 +202,37 @@ class CsvLogicManager:
         scale = brawler.clean_scale()
         icon = brawler.icon
 
-        # Find a template row (e.g. Bull or ShotgunGirl or first available hero)
+        # Find a template hero row (e.g. Bull, ShotgunGirl/Shelly)
         template_row = None
         for r in rows[2:]:
-            if r and len(r) > 3 and r[3] in ('bull', 'shelly'):
-                template_row = list(r)
+            if not r:
+                continue
+            r_clean = [c.strip().strip('\"') for c in r]
+            if len(r_clean) > 0 and r_clean[0].lower() in ('shotgungirl', 'bull', 'banditgirl'):
+                template_row = list(r_clean)
+                break
+            if len(r_clean) > 4 and r_clean[4].lower() in ('shelly', 'bull'):
+                template_row = list(r_clean)
+                break
+            if len(r_clean) > 3 and r_clean[3].lower() in ('shelly', 'bull'):
+                template_row = list(r_clean)
                 break
         if not template_row and len(rows) > 2:
-            template_row = list(rows[2])
+            template_row = list([c.strip().strip('\"') for c in rows[2]])
 
         if template_row and len(template_row) == num_cols:
             new_row = list(template_row)
         else:
-            # Fallback row matching classic v29 layout
             new_row = [''] * max(num_cols, 94)
 
         if header:
-            col_map = {col.lower(): i for i, col in enumerate(header)}
+            col_map = {col.strip().strip('\"').lower(): i for i, col in enumerate(header)}
             def set_col(c_name, val):
                 if c_name.lower() in col_map:
                     new_row[col_map[c_name.lower()]] = str(val)
 
             set_col('name', brawler.brawlername)
-            set_col('itemname', 'bull')
+            set_col('itemname', brawler.icon.lower() if brawler.icon else 'bull')
             set_col('weaponskill', f"{brawler.brawlername}Weapon")
             set_col('ultimateskill', f"{brawler.brawlername}Ulti")
             set_col('speed', speed)
@@ -213,11 +240,15 @@ class CsvLogicManager:
             set_col('ultichargemul', ultichargemul)
             set_col('ultichargeultimul', ultichargeultimul)
             set_col('herotype', 'Hero')
+            set_col('type', 'Hero')
             set_col('defaultskin', f"{brawler.brawlername}Default")
             set_col('scale', scale)
             set_col('tid', f"TID_{brawler.capbrawlername}")
-            set_col('iconswf', 'sc/ui.sc')
+            # Use hero_portraits.sc if present or template uses it, else sc/ui.sc
+            default_icon_swf = 'sc/hero_portraits.sc' if (template_row and 'hero_portraits' in str(template_row)) else 'sc/ui.sc'
+            set_col('iconswf', default_icon_swf)
             set_col('iconexportname', f"hero_icon_{icon}")
+            set_col('classarchetype', 'damage_dealer')
         else:
             # Position-based fallback
             new_row[0] = brawler.brawlername
@@ -271,35 +302,51 @@ class CsvLogicManager:
 
     @classmethod
     def update_skills(cls, csv_logic_path: str, brawler: Brawler):
-        """Appends basic attack and super skills to skills.csv."""
+        """Appends basic attack and super skills to skills.csv, supporting modern and classic schemas."""
         skills_file = os.path.join(csv_logic_path, 'skills.csv')
         rows = cls._read_csv_rows(skills_file)
         header = rows[0] if rows else []
         num_cols = len(header) if header else 56
 
-        def build_skill_row(skill_name, range_val, reload_val, ammo_val, dmg_val, spread_val, num_proj):
+        def build_skill_row(skill_name, equip_type, range_val, reload_val, ammo_val, dmg_val, spread_val, num_proj):
             if header:
                 row = [''] * num_cols
-                col_map = {col.lower(): i for i, col in enumerate(header)}
+                col_map = {col.strip().strip('\"').lower(): i for i, col in enumerate(header)}
                 def set_c(c, v):
                     if c.lower() in col_map: row[col_map[c.lower()]] = str(v)
 
                 set_c('name', skill_name)
+                # Modern NBS Offline and Classic v29 attack types
                 set_c('type', 'Attack')
+                set_c('behaviortype', 'Attack')
+                set_c('equiptype', equip_type)
                 set_c('canshoot', 'true')
                 set_c('canattack', 'true')
                 set_c('cancancelearlierattack', 'true')
-                set_c('cooldown', '50')
+                set_c('canmoveatsametime', 'true')
+                set_c('targeted', 'true')
+                set_c('cooldown', '250')
+                # Active time / duration
                 set_c('activems', brawler.attackduration)
+                set_c('activetime', brawler.attackduration)
                 set_c('castingrange', range_val)
+                # Reload & ammo
                 set_c('rechargepoint', reload_val)
+                set_c('rechargetime', reload_val)
                 set_c('maxcharge', ammo_val)
                 set_c('damage', dmg_val)
+                # Intervals & projectiles
                 set_c('timebetweenattacks', brawler.timebetweenattacks)
+                set_c('msbetweenattacks', brawler.timebetweenattacks)
                 set_c('spread', spread_val)
                 set_c('numspawns', num_proj)
+                set_c('numbulletsinoneattack', num_proj)
                 set_c('breakwalls', 'true')
+                # Projectile (legacy) and Projectiles (modern)
                 set_c('projectile', brawler.chosen_projectile)
+                set_c('projectiles', brawler.chosen_projectile)
+                set_c('executefirstattackimmediately', 'true')
+                set_c('attackeffect', 'shelly_def_atk' if equip_type == 'weapon' else 'shelly_def_ulti')
                 set_c('iconswf', 'sc/ui.sc')
                 set_c('iconexportname', 'rapid_fire_button')
                 set_c('attacksound', 'rico_def_atk')
@@ -329,6 +376,7 @@ class CsvLogicManager:
 
         attack_row = build_skill_row(
             skill_name=f"{brawler.brawlername}Weapon",
+            equip_type="weapon",
             range_val=brawler.range,
             reload_val=brawler.clean_reloadtime(),
             ammo_val=brawler.clean_ammonumber(),
@@ -339,6 +387,7 @@ class CsvLogicManager:
 
         super_row = build_skill_row(
             skill_name=f"{brawler.brawlername}Ulti",
+            equip_type="ulti",
             range_val=brawler.range,
             reload_val='',
             ammo_val='',
@@ -361,11 +410,12 @@ class CsvLogicManager:
 
         header = rows[0]
         num_cols = len(header)
+        col_map = {col.strip().strip('\"').lower(): i for i, col in enumerate(header)}
 
         # Find base row to clone properties from
         base_row = None
         for r in rows[2:]:
-            if r and len(r) > 0 and r[0].strip() == chosen_texture:
+            if r and len(r) > 0 and r[0].strip().strip('\"') in (chosen_texture, 'BanditGirlDefault'):
                 base_row = list(r)
                 break
         if not base_row and len(rows) > 2:
@@ -378,7 +428,6 @@ class CsvLogicManager:
         elif len(new_row) > num_cols:
             new_row = new_row[:num_cols]
 
-        col_map = {col.lower(): i for i, col in enumerate(header)}
         skin_entry_name = f"{brawler.brawlername}Default"
 
         if 'name' in col_map: new_row[col_map['name']] = skin_entry_name
@@ -410,7 +459,7 @@ class CsvLogicManager:
 
         header = rows[0]
         num_cols = len(header)
-        col_map = {col.lower(): i for i, col in enumerate(header)}
+        col_map = {col.strip().strip('\"').lower(): i for i, col in enumerate(header)}
 
         # Determine which skin config to use as animation base
         model_to_clone = base_anim_rig or chosen_model
@@ -419,9 +468,14 @@ class CsvLogicManager:
 
         base_row = None
         for r in rows[2:]:
-            if r and len(r) > 0 and r[0].strip() == model_to_clone:
+            if r and len(r) > 0 and r[0].strip().strip('\"') == model_to_clone:
                 base_row = list(r)
                 break
+        if not base_row:
+            for r in rows[2:]:
+                if r and len(r) > 0 and 'banditgirldefault' in r[0].strip().strip('\"').lower():
+                    base_row = list(r)
+                    break
         if not base_row and len(rows) > 2:
             base_row = list(rows[2])
 

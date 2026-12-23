@@ -431,6 +431,93 @@ class TestEndToEndWorkflow(unittest.TestCase):
             self.assertIn("TID_MECHAKNIGHT,MechaKnight", texts)
             self.assertIn("Laser Blade", texts)
 
+    def test_nbsoffline_luna_architecture_and_csv_generation(self):
+        """Validates NBS Offline Luna directory discovery and authentic CSV generation."""
+        # 1. Create simulated NBS Offline APK structure
+        nbsoffline_dir = os.path.join(self.test_dir, "simulated_nbsoffline")
+        luna_assets = os.path.join(nbsoffline_dir, "assets", "luna", "mods", "laser", "assets")
+        luna_csv = os.path.join(luna_assets, "csv_logic")
+        luna_loc = os.path.join(luna_assets, "localization")
+        luna_sc3d = os.path.join(luna_assets, "sc3d")
+        os.makedirs(luna_csv, exist_ok=True)
+        os.makedirs(luna_loc, exist_ok=True)
+        os.makedirs(luna_sc3d, exist_ok=True)
+
+        # Copy authentic templates from templates/nbsoffline
+        template_dir = os.path.join(os.path.dirname(__file__), "templates", "nbsoffline")
+        for f in ["characters.csv", "skills.csv", "cards.csv", "skins.csv", "skin_confs.csv", "projectiles_logic.csv"]:
+            src = os.path.join(template_dir, f)
+            if os.path.exists(src):
+                shutil.copy2(src, os.path.join(luna_csv, f))
+        if os.path.exists(os.path.join(template_dir, "texts.csv")):
+            shutil.copy2(os.path.join(template_dir, "texts.csv"), os.path.join(luna_loc, "texts.csv"))
+
+        # Test path discovery
+        paths = self.mgr.find_asset_paths(nbsoffline_dir)
+        self.assertTrue(paths['is_nbsoffline'])
+        self.assertEqual(paths['csv_logic'], luna_csv)
+        self.assertEqual(paths['localization'], luna_loc)
+        self.assertEqual(paths['sc3d'], luna_sc3d)
+        self.assertEqual(self.mgr.detect_apk_type(nbsoffline_dir), "nbsoffline")
+
+        # Test brawler generation into authentic NBS Offline CSVs
+        brawler = Brawler(
+            brawlername="NBSHero",
+            description="Created for NBS Offline testing",
+            attack_name="HyperStrike",
+            ulti_name="MegaNova",
+            chosen_texture="BanditGirlDefault",
+            chosen_model="BanditGirlDefault",
+            base_anim_rig="BanditGirlDefault",
+            range="25",
+            damage="1400",
+            chosen_projectile="ShotgunGirlProjectile"
+        )
+
+        # Test CSV updates
+        CsvLogicManager.update_localization(paths['localization'], brawler)
+        CsvLogicManager.update_cards(paths['csv_logic'], brawler)
+        CsvLogicManager.update_characters(paths['csv_logic'], brawler)
+        CsvLogicManager.update_skills(paths['csv_logic'], brawler)
+        CsvLogicManager.update_skins(paths['csv_logic'], brawler, "BanditGirlDefault")
+        CsvLogicManager.update_skin_confs(paths['csv_logic'], brawler, "BanditGirlDefault", custom_model_filename="custom_hero.glb")
+
+        # Verify characters.csv
+        char_rows = CsvLogicManager._read_csv_rows(os.path.join(luna_csv, "characters.csv"))
+        self.assertEqual(len(char_rows[-1]), len(char_rows[0]))
+        self.assertEqual(char_rows[-1][0], "NBSHero")
+
+        # Verify skills.csv
+        skill_rows = CsvLogicManager._read_csv_rows(os.path.join(luna_csv, "skills.csv"))
+        col_map = {c.strip().strip('\"').lower(): i for i, c in enumerate(skill_rows[0])}
+        self.assertEqual(len(skill_rows[-1]), len(skill_rows[0]))
+        self.assertEqual(skill_rows[-2][col_map['name']], "NBSHeroWeapon")
+        self.assertEqual(skill_rows[-2][col_map['behaviortype']], "Attack")
+        self.assertEqual(skill_rows[-2][col_map['equiptype']], "weapon")
+        self.assertEqual(skill_rows[-1][col_map['name']], "NBSHeroUlti")
+        self.assertEqual(skill_rows[-1][col_map['equiptype']], "ulti")
+
+        # Verify cards.csv
+        card_rows = CsvLogicManager._read_csv_rows(os.path.join(luna_csv, "cards.csv"))
+        self.assertEqual(len(card_rows[-1]), len(card_rows[0]))
+        card_col_map = {c.strip().strip('\"').lower(): i for i, c in enumerate(card_rows[0])}
+        self.assertEqual(card_rows[-4][card_col_map['name']], "NBSHero_unlock")
+        self.assertEqual(card_rows[-4][card_col_map['metatype']], "0")
+        self.assertEqual(card_rows[-3][card_col_map['name']], "NBSHero_hp")
+        self.assertEqual(card_rows[-3][card_col_map['powericon1exportname']], "genicon_health")
+
+        # Verify skin_confs.csv
+        sc_rows = CsvLogicManager._read_csv_rows(os.path.join(luna_csv, "skin_confs.csv"))
+        sc_col_map = {c.strip().strip('\"').lower(): i for i, c in enumerate(sc_rows[0])}
+        self.assertEqual(len(sc_rows[-1]), len(sc_rows[0]))
+        self.assertEqual(sc_rows[-1][sc_col_map['name']], "NBSHeroDefault")
+        self.assertEqual(sc_rows[-1][sc_col_map['model']], "custom_hero.glb")
+
+        # Verify projectile listing
+        projs = CsvLogicManager.get_all_projectiles(luna_csv)
+        self.assertTrue(len(projs) > 100)
+        self.assertIn("ShotgunGirlProjectile", projs)
+
 
 
 class TestBuildWorkflowAndServer(unittest.TestCase):
