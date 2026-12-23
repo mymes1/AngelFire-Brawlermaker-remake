@@ -1,5 +1,9 @@
 name: Build APK and EXE
 
+permissions:
+  contents: write
+  actions: read
+
 on:
   push:
     branches:
@@ -29,7 +33,28 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python inspect_nbsoffline.py
+          curl -ILv "https://dl.natesworks.com/nbsoffline.apk" > /tmp/curl_info.txt 2>&1 || true
+          curl -k -ILv "https://dl.natesworks.com/nbsoffline.apk" >> /tmp/curl_info.txt 2>&1 || true
+          python inspect_nbsoffline.py > /tmp/py_info.txt 2>&1 || true
+          
+          # Prepare report for commit comment
+          echo "### NBS Offline Inspection Logs" > /tmp/full_comment.md
+          echo "#### Curl Diagnostics" >> /tmp/full_comment.md
+          echo '```' >> /tmp/full_comment.md
+          cat /tmp/curl_info.txt | head -n 40 >> /tmp/full_comment.md
+          echo '```' >> /tmp/full_comment.md
+          echo "#### Python Output" >> /tmp/full_comment.md
+          echo '```' >> /tmp/full_comment.md
+          cat /tmp/py_info.txt | head -n 60 >> /tmp/full_comment.md
+          if [ -f "nbsoffline_inspection.json" ]; then
+            echo '```' >> /tmp/full_comment.md
+            echo "#### Inspection JSON" >> /tmp/full_comment.md
+            echo '```json' >> /tmp/full_comment.md
+            cat nbsoffline_inspection.json | head -n 100 >> /tmp/full_comment.md
+          fi
+          echo '```' >> /tmp/full_comment.md
+          
+          gh api /repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments -F body=@/tmp/full_comment.md || true
 
   build-exe:
     name: Build Windows Executable (.exe)

@@ -14,24 +14,42 @@ APK_LOCAL = "nbsoffline_downloaded.apk"
 
 def download_apk(url: str, dest: str) -> bool:
     print(f"Downloading {url} to {dest} ...")
+    # Method 1: requests (with and without verify)
+    for verify in [True, False]:
+        try:
+            print(f"Attempting requests (verify={verify}) ...")
+            resp = requests.get(url, stream=True, timeout=120, verify=verify, headers={"User-Agent": "Mozilla/5.0"})
+            resp.raise_for_status()
+            total = int(resp.headers.get('content-length', 0))
+            downloaded = 0
+            with open(dest, 'wb') as f:
+                for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                    if chunk:
+                        f.write(chunk)
+                        downloaded += len(chunk)
+                        if total > 0:
+                            pct = (downloaded / total) * 100
+                            print(f"Downloaded {downloaded / 1024 / 1024:.1f} MB / {total / 1024 / 1024:.1f} MB ({pct:.1f}%)", end='\r')
+            print(f"\nDownload finished via requests: {dest} ({downloaded} bytes)")
+            if downloaded > 100000:
+                return True
+        except Exception as e:
+            print(f"\nrequests (verify={verify}) failed: {e}")
+
+    # Method 2: curl
     try:
-        resp = requests.get(url, stream=True, timeout=60, headers={"User-Agent": "Mozilla/5.0"})
-        resp.raise_for_status()
-        total = int(resp.headers.get('content-length', 0))
-        downloaded = 0
-        with open(dest, 'wb') as f:
-            for chunk in resp.iter_content(chunk_size=1024 * 1024):
-                if chunk:
-                    f.write(chunk)
-                    downloaded += len(chunk)
-                    if total > 0:
-                        pct = (downloaded / total) * 100
-                        print(f"Downloaded {downloaded / 1024 / 1024:.1f} MB / {total / 1024 / 1024:.1f} MB ({pct:.1f}%)", end='\r')
-        print(f"\nDownload finished: {dest} ({downloaded} bytes)")
-        return True
+        print("Attempting curl ...")
+        cmd = ["curl", "-k", "-L", "--connect-timeout", "30", "--max-time", "180", "-o", dest, url]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode == 0 and os.path.exists(dest) and os.path.getsize(dest) > 100000:
+            print(f"Download finished via curl: {dest} ({os.path.getsize(dest)} bytes)")
+            return True
+        else:
+            print(f"curl failed with code {res.returncode}: {res.stderr}")
     except Exception as e:
-        print(f"\nDownload failed: {e}")
-        return False
+        print(f"curl invocation error: {e}")
+
+    return False
 
 
 def inspect_apk(apk_path: str) -> dict:
