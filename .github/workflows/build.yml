@@ -1,0 +1,115 @@
+name: Build APK and EXE
+
+on:
+  push:
+    branches:
+      - main
+      - 'arena/**'
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      brawler_name:
+        description: 'Default Brawler Name'
+        required: false
+        default: 'AngelFire'
+      apk_profile:
+        description: 'Base APK Profile (nbsoffline or BrawlStarsOfflinev29)'
+        required: false
+        default: 'nbsoffline'
+
+jobs:
+  build-exe:
+    name: Build Windows Executable (.exe)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build Executable with PyInstaller
+        run: |
+          pyinstaller app.spec --clean --noconfirm
+
+      - name: Upload Windows Executable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AngelFire-BrawlerMaker-Windows-EXE
+          path: dist/AngelFire's Brawler Maker.exe
+          if-no-files-found: error
+
+  build-apk:
+    name: Build Brawl Stars Modded APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Set up Java JDK (for APK Signing)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Automated Test Suite
+        run: |
+          python test.py
+
+      - name: Build Modded APK
+        run: |
+          python build_workflow.py --apk --base ${{ github.event.inputs.apk_profile || 'nbsoffline' }}
+
+      - name: Upload Built APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AngelFire-BrawlerMaker-Modded-APK
+          path: dist/*.apk
+          if-no-files-found: error
+
+  publish-release:
+    name: Package Combined Artifacts
+    needs: [build-exe, build-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows EXE Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: AngelFire-BrawlerMaker-Windows-EXE
+          path: dist/
+
+      - name: Download Modded APK Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: AngelFire-BrawlerMaker-Modded-APK
+          path: dist/
+
+      - name: Display Built Artifacts
+        run: |
+          echo "Built distribution artifacts:"
+          ls -la dist/
+
+      - name: Upload Combined Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AngelFire-BrawlerMaker-Complete-Release
+          path: dist/*

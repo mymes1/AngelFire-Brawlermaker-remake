@@ -432,5 +432,56 @@ class TestEndToEndWorkflow(unittest.TestCase):
             self.assertIn("Laser Blade", texts)
 
 
+
+class TestBuildWorkflowAndServer(unittest.TestCase):
+    def setUp(self):
+        self.test_dir = tempfile.mkdtemp()
+        import server
+        server.app.config['TESTING'] = True
+        self.client = server.app.test_client()
+
+    def tearDown(self):
+        shutil.rmtree(self.test_dir)
+
+    def test_workflow_build_apk_and_exe(self):
+        from build_workflow import build_apk, build_exe, ensure_dist_dir
+        dist = ensure_dist_dir()
+        self.assertTrue(os.path.isdir(dist))
+
+        # Test build APK
+        apk_path = build_apk(base_profile=APK_NBS_OFFLINE)
+        self.assertTrue(os.path.isfile(apk_path))
+        self.assertTrue(apk_path.endswith(".apk"))
+
+        # Test build EXE
+        exe_path = build_exe()
+        self.assertTrue(os.path.isfile(exe_path))
+
+    def test_server_routes(self):
+        # Test index page
+        resp = self.client.get('/')
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b"ANGELFIRE'S BRAWLER MAKER", resp.data)
+
+        # Test artifacts API
+        resp = self.client.get('/api/artifacts')
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertIn('artifacts', data)
+
+        # Test build APK API endpoint
+        resp = self.client.post('/api/build-apk', data={
+            'brawlername': 'TestHero',
+            'base_profile': 'nbsoffline'
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json()['success'])
+
+        # Test build EXE API endpoint
+        resp = self.client.post('/api/build-exe')
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json()['success'])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -46,6 +46,34 @@ python3 test.py
 python3 app.py --test
 ```
 
+
+**Build Workflow (APK & EXE) :**
+The project includes an automated build workflow script (`build_workflow.py`) and a GitHub Actions workflow (`.github/workflows/build.yml`) to build both the modded APK and the standalone executable:
+
+```bash
+# Build both the APK and the EXE:
+python3 build_workflow.py --all
+
+# Build only the APK (supports --base nbsoffline or --base BrawlStarsOfflinev29):
+python3 build_workflow.py --apk --base nbsoffline
+
+# Build the executable / standalone package into dist/:
+python3 build_workflow.py --exe
+
+# Build both and immediately start the application:
+python3 build_workflow.py --all --start
+
+# Start the Web Studio interface (Live Browser Preview):
+python3 build_workflow.py --start --port 5000
+```
+
+Built artifacts are output to the `dist/` directory:
+- `dist/nbsoffline-AngelFire's BrawlerMaker.apk`
+- `dist/AngelFire's Brawler Maker.exe`
+- `dist/AngelFire-BrawlerMaker-Standalone.zip`
+
+In GitHub Actions, pushing to `main` or triggering `workflow_dispatch` automatically runs the multi-platform CI matrix: building the Windows `.exe` on `windows-latest` and building the signed `.apk` on `ubuntu-latest`, uploading the compiled binaries as downloadable artifacts.
+
 **Custom 3D Model Guide :**
 1. When configuring your brawler's appearance, click the **Model** dropdown.
 2. Select **"Custom 3D model (select file after continuing)"**.
