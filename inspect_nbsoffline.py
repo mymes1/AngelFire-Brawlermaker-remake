@@ -1,213 +1,228 @@
 #!/usr/bin/env python3
-"""Download and inspect NBS Offline APK (https://dl.natesworks.com/nbsoffline.apk)."""
-import hashlib
+"""
+Inspect NBS Offline APK downloaded from https://dl.natesworks.com/nbsoffline.apk.
+Extracts APK metadata, CSV logic files, column schemas, native libraries, and configuration.
+"""
+
+import csv
+import io
 import json
 import os
+import re
 import subprocess
 import sys
 import zipfile
-import requests
 
 APK_URL = "https://dl.natesworks.com/nbsoffline.apk"
-APK_LOCAL = "nbsoffline_downloaded.apk"
+APK_LOCAL = "nbsoffline.apk"
+OUTPUT_DIR = "extracted_nbsoffline"
 
 
 def download_apk(url: str, dest: str) -> bool:
-    print(f"Downloading {url} to {dest} ...")
-    # Method 1: requests (with and without verify)
-    for verify in [True, False]:
-        try:
-            print(f"Attempting requests (verify={verify}) ...")
-            resp = requests.get(url, stream=True, timeout=120, verify=verify, headers={"User-Agent": "Mozilla/5.0"})
-            resp.raise_for_status()
-            total = int(resp.headers.get('content-length', 0))
-            downloaded = 0
-            with open(dest, 'wb') as f:
-                for chunk in resp.iter_content(chunk_size=1024 * 1024):
-                    if chunk:
-                        f.write(chunk)
-                        downloaded += len(chunk)
-                        if total > 0:
-                            pct = (downloaded / total) * 100
-                            print(f"Downloaded {downloaded / 1024 / 1024:.1f} MB / {total / 1024 / 1024:.1f} MB ({pct:.1f}%)", end='\r')
-            print(f"\nDownload finished via requests: {dest} ({downloaded} bytes)")
-            if downloaded > 100000:
-                return True
-        except Exception as e:
-            print(f"\nrequests (verify={verify}) failed: {e}")
-
-    # Method 2: curl
-    try:
-        print("Attempting curl ...")
-        cmd = ["curl", "-k", "-L", "--connect-timeout", "30", "--max-time", "180", "-o", dest, url]
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        if res.returncode == 0 and os.path.exists(dest) and os.path.getsize(dest) > 100000:
-            print(f"Download finished via curl: {dest} ({os.path.getsize(dest)} bytes)")
-            return True
-        else:
-            print(f"curl failed with code {res.returncode}: {res.stderr}")
-    except Exception as e:
-        print(f"curl invocation error: {e}")
-
+    print(f"Downloading {url} to {dest} via curl with browser headers...")
+    cmd = [
+        "curl", "-L",
+        "--connect-timeout", "30",
+        "--max-time", "600",
+        "-H", "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "-H", "Referer: https://brawlmods.natesworks.com/",
+        "-o", dest,
+        url
+    ]
+    res = subprocess.run(cmd)
+    if res.returncode == 0 and os.path.exists(dest) and os.path.getsize(dest) > 1000000:
+        print(f"Download finished: {dest} ({os.path.getsize(dest):,} bytes)")
+        return True
+    print(f"curl failed with code {res.returncode}")
+    if os.path.exists(dest):
+        print(f"Downloaded file size: {os.path.getsize(dest)} bytes")
     return False
 
 
-def inspect_apk(apk_path: str) -> dict:
+def parse_manifest_strings(raw_bytes: bytes) -> dict:
+    """Best-effort extraction of package name and version from compiled AndroidManifest.xml."""
+    result = {"package": None, "version_name": None, "version_code": None}
+    
+    # Try UTF-8 strings
+    utf8_matches = re.findall(rb'[\x20-\x7E]{4,}', raw_bytes)
+    all_strings = [m.decode('latin1', errors='ignore') for m in utf8_matches]
+    
+    for s in all_strings:
+        if "brawl" in s.lower() and "." in s and not result["package"]:
+            result["package"] = s
+        if re.match(r'^\d+\.\d+(\.\d+)?$', s) and not result["version_name"]:
+            result["version_name"] = s
+            
+    return result
+
+
+def inspect_apk(apk_path: str, out_dir: str) -> dict:
+    os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(os.path.join(out_dir, "csv"), exist_ok=True)
+    os.makedirs(os.path.join(out_dir, "config"), exist_ok=True)
+
     info = {
         "file_size": os.path.getsize(apk_path),
-        "sha256": "",
-        "namelist_count": 0,
-        "directories": set(),
+        "total_files": 0,
+        "package_info": {},
         "architectures": [],
+        "libg_info": {},
         "fingerprint": None,
-        "csv_logic_files": [],
-        "localization_files": [],
-        "sc3d_extensions": {},
-        "csv_samples": {},
+        "csv_files": [],
+        "csv_schemas": {},
+        "script_files": [],
+        "directories": set(),
     }
 
-    # Hash
-    h = hashlib.sha256()
-    with open(apk_path, "rb") as f:
-        while chunk := f.read(65536):
-            h.update(chunk)
-    info["sha256"] = h.hexdigest()
-
-    with zipfile.ZipFile(apk_path, "r") as zf:
+    with zipfile.ZipFile(apk_path, 'r') as zf:
         namelist = zf.namelist()
-        info["namelist_count"] = len(namelist)
+        info["total_files"] = len(namelist)
 
         for name in namelist:
-            parts = name.split("/")
+            parts = name.split('/')
             if len(parts) > 1:
                 info["directories"].add(parts[0])
 
-            # ABIs
-            if name.startswith("lib/"):
-                abi = parts[1] if len(parts) > 1 else ""
-                if abi and abi not in info["architectures"]:
-                    info["architectures"].append(abi)
+            # Architectures and libg
+            if name.startswith("lib/") and name.endswith("libg.so"):
+                arch = parts[1]
+                info["architectures"].append(arch)
+                zinfo = zf.getinfo(name)
+                info["libg_info"][arch] = {
+                    "file_size": zinfo.file_size,
+                    "compress_size": zinfo.compress_size
+                }
+
+            # Manifest
+            if name == "AndroidManifest.xml":
+                try:
+                    data = zf.read(name)
+                    info["package_info"] = parse_manifest_strings(data)
+                except Exception as e:
+                    info["package_info"]["error"] = str(e)
 
             # Fingerprint
-            if "fingerprint.json" in name.lower():
+            if name in ("assets/fingerprint.json", "fingerprint.json"):
                 try:
-                    info["fingerprint"] = json.loads(zf.read(name).decode("utf-8", errors="ignore"))
+                    data = zf.read(name).decode('utf-8', errors='ignore')
+                    info["fingerprint"] = json.loads(data)
+                    with open(os.path.join(out_dir, "config", "fingerprint.json"), "w") as f:
+                        f.write(data)
+                except Exception as e:
+                    info["fingerprint"] = {"error": str(e)}
+
+            # Scripts and config
+            if (name.startswith("assets/") and (name.endswith(".js") or name.endswith(".json") or "config" in name)) or name.endswith(".js"):
+                info["script_files"].append(name)
+                try:
+                    dest = os.path.join(out_dir, "config", os.path.basename(name))
+                    with open(dest, "wb") as f:
+                        f.write(zf.read(name))
                 except Exception:
                     pass
 
-            # CSV Logic files
-            if "csv_logic/" in name and name.endswith(".csv"):
-                info["csv_logic_files"].append(os.path.basename(name))
-
-            # Localization files
-            if "localization/" in name and name.endswith(".csv"):
-                info["localization_files"].append(os.path.basename(name))
-
-            # sc3d
-            if "sc3d/" in name and not name.endswith("/"):
-                ext = os.path.splitext(name)[1].lower()
-                info["sc3d_extensions"][ext] = info["sc3d_extensions"].get(ext, 0) + 1
-
-        info["directories"] = sorted(list(info["directories"]))
-
-        # Inspect key CSVs
-        for csv_name in ["characters.csv", "cards.csv", "skills.csv", "skins.csv", "skin_confs.csv", "projectiles.csv"]:
-            target_entry = None
-            for name in namelist:
-                if name.endswith(f"csv_logic/{csv_name}"):
-                    target_entry = name
-                    break
-            if target_entry:
+            # CSV files
+            if name.endswith(".csv"):
+                info["csv_files"].append(name)
                 try:
-                    raw = zf.read(target_entry).decode("utf-8", errors="ignore")
-                    lines = [line.strip() for line in raw.split("\n") if line.strip()]
-                    info["csv_samples"][csv_name] = {
-                        "entry_path": target_entry,
-                        "header_row": lines[0] if len(lines) > 0 else "",
-                        "type_row": lines[1] if len(lines) > 1 else "",
-                        "sample_row_1": lines[2] if len(lines) > 2 else "",
-                        "sample_row_2": lines[3] if len(lines) > 3 else "",
-                        "total_rows": len(lines),
-                    }
-                except Exception as e:
-                    info["csv_samples"][csv_name] = {"error": str(e)}
+                    csv_data = zf.read(name)
+                    base_name = os.path.basename(name)
+                    csv_dest = os.path.join(out_dir, "csv", base_name)
+                    with open(csv_dest, "wb") as f:
+                        f.write(csv_data)
 
-        # Localization texts.csv
-        for name in namelist:
-            if name.endswith("localization/texts.csv"):
-                try:
-                    raw = zf.read(name).decode("utf-8", errors="ignore")
-                    lines = [line.strip() for line in raw.split("\n") if line.strip()]
-                    info["csv_samples"]["texts.csv"] = {
-                        "entry_path": name,
-                        "header_row": lines[0] if len(lines) > 0 else "",
-                        "type_row": lines[1] if len(lines) > 1 else "",
-                        "sample_row_1": lines[2] if len(lines) > 2 else "",
-                        "total_rows": len(lines),
-                    }
+                    # Parse header lines for schema analysis
+                    text = csv_data.decode('utf-8', errors='ignore')
+                    reader = list(csv.reader(io.StringIO(text)))
+                    if len(reader) >= 2:
+                        columns = reader[0]
+                        types = reader[1]
+                        sample_row = reader[2] if len(reader) > 2 else []
+                        info["csv_schemas"][base_name] = {
+                            "archive_path": name,
+                            "column_count": len(columns),
+                            "row_count": len(reader),
+                            "columns": columns,
+                            "types": types,
+                            "sample_first_row": sample_row
+                        }
                 except Exception as e:
-                    info["csv_samples"]["texts.csv"] = {"error": str(e)}
-                break
+                    info["csv_schemas"][os.path.basename(name)] = {"error": str(e)}
+
+    info["directories"] = sorted(list(info["directories"]))
+    info["csv_files"].sort()
+    info["script_files"].sort()
 
     return info
 
 
+def generate_markdown_report(info: dict) -> str:
+    md = []
+    md.append("# NBS Offline APK Inspection Report\n")
+    md.append(f"- **File Size**: {info['file_size'] / 1024 / 1024:.2f} MB ({info['file_size']:,} bytes)")
+    md.append(f"- **Total Files in Archive**: {info['total_files']:,}")
+    md.append(f"- **Detected Package**: `{info.get('package_info', {}).get('package', 'N/A')}`")
+    md.append(f"- **Detected Version**: `{info.get('package_info', {}).get('version_name', 'N/A')}`")
+    md.append(f"- **Supported ABIs**: {', '.join(info['architectures']) if info['architectures'] else 'None'}\n")
+
+    if info.get("fingerprint"):
+        fp = info["fingerprint"]
+        md.append("## Fingerprint Info")
+        md.append(f"- **Version**: `{fp.get('version', 'N/A')}`")
+        md.append(f"- **SHA**: `{fp.get('sha', 'N/A')}`\n")
+
+    md.append(f"## CSV Logic & Data Files ({len(info['csv_files'])} total)")
+    for name in info['csv_files']:
+        base = os.path.basename(name)
+        schema = info['csv_schemas'].get(base, {})
+        col_count = schema.get("column_count", 0)
+        row_count = schema.get("row_count", 0)
+        md.append(f"- `{name}`: {row_count:,} rows, {col_count} columns")
+
+    md.append("\n## Key CSV Schemas & Columns")
+    for key_csv in ["characters.csv", "skills.csv", "cards.csv", "projectiles.csv", "area_effects.csv", "accessories.csv"]:
+        if key_csv in info['csv_schemas']:
+            s = info['csv_schemas'][key_csv]
+            md.append(f"\n### `{key_csv}` ({s.get('row_count', 0)} rows, {s.get('column_count', 0)} columns)")
+            md.append(f"**Path in APK**: `{s.get('archive_path', '')}`")
+            cols = s.get('columns', [])
+            types = s.get('types', [])
+            md.append("| Column Name | Type |")
+            md.append("| --- | --- |")
+            for c, t in zip(cols[:30], types[:30]):
+                md.append(f"| `{c}` | `{t}` |")
+            if len(cols) > 30:
+                md.append(f"| ... and {len(cols) - 30} more columns | ... |")
+
+    if info.get("script_files"):
+        md.append("\n## Scripts and Configuration Files")
+        for s in info["script_files"]:
+            md.append(f"- `{s}`")
+
+    return "\n".join(md)
+
+
 def main():
-    dest = APK_LOCAL
-    if not os.path.exists(dest) or os.path.getsize(dest) < 100000:
-        if not download_apk(APK_URL, dest):
-            print("Failed to download APK. Exiting.")
+    if not os.path.exists(APK_LOCAL) or os.path.getsize(APK_LOCAL) < 1000000:
+        if not download_apk(APK_URL, APK_LOCAL):
+            print("Failed to download APK.")
             sys.exit(1)
 
-    print("Analyzing APK ...")
-    report = inspect_apk(dest)
-    print("\n" + "=" * 60)
-    print("NBS OFFLINE APK INSPECTION REPORT")
-    print("=" * 60)
-    print(f"Size: {report['file_size'] / 1024 / 1024:.2f} MB")
-    print(f"SHA256: {report['sha256']}")
-    print(f"Total files in archive: {report['namelist_count']}")
-    print(f"Architectures (lib/): {report['architectures']}")
-    print(f"Top-level directories: {report['directories']}")
-    if report.get("fingerprint"):
-        print(f"Fingerprint: {report['fingerprint'].get('version', 'unknown')}")
+    print("Inspecting APK structure...")
+    info = inspect_apk(APK_LOCAL, OUTPUT_DIR)
 
-    print(f"\nCSV Logic files ({len(report['csv_logic_files'])}): {report['csv_logic_files']}")
-    print(f"Localization files ({len(report['localization_files'])}): {report['localization_files']}")
-    print(f"sc3d extension breakdown: {report['sc3d_extensions']}")
+    json_path = os.path.join(OUTPUT_DIR, "inspection.json")
+    with open(json_path, "w") as f:
+        json.dump(info, f, indent=2)
 
-    print("\n" + "-" * 40)
-    print("CSV STRUCTURES & HEADERS:")
-    print("-" * 40)
-    for name, sample in report["csv_samples"].items():
-        print(f"\n[{name}] (Total lines: {sample.get('total_rows', 0)})")
-        print(f"  Header: {sample.get('header_row', '')}")
-        print(f"  Types:  {sample.get('type_row', '')}")
-        if sample.get('sample_row_1'):
-            print(f"  Row 1:  {sample.get('sample_row_1', '')[:120]}...")
+    report_path = os.path.join(OUTPUT_DIR, "report.md")
+    report_md = generate_markdown_report(info)
+    with open(report_path, "w") as f:
+        f.write(report_md)
 
-    report_json = json.dumps(report, indent=2)
-    with open("nbsoffline_inspection.json", "w") as f:
-        f.write(report_json)
-
-    # Post to GitHub commit comment if in CI
-    gh_sha = os.environ.get("GITHUB_SHA")
-    gh_repo = os.environ.get("GITHUB_REPOSITORY")
-    gh_token = os.environ.get("GITHUB_TOKEN")
-    if gh_sha and gh_repo and gh_token:
-        print(f"\nPosting inspection report to commit {gh_sha} on {gh_repo} ...")
-        comment_body = f"### NBS Offline APK Inspection Report (`https://dl.natesworks.com/nbsoffline.apk`)\n```json\n{report_json[:60000]}\n```"
-        try:
-            url = f"https://api.github.com/repos/{gh_repo}/commits/{gh_sha}/comments"
-            res = requests.post(
-                url,
-                headers={"Authorization": f"token {gh_token}", "Accept": "application/vnd.github.v3+json"},
-                json={"body": comment_body},
-                timeout=15
-            )
-            print(f"Commit comment status: {res.status_code}")
-        except Exception as e:
-            print(f"Failed to post commit comment: {e}")
+    print("Inspection complete! Generated:")
+    print(f"- {json_path}")
+    print(f"- {report_path}")
 
 
 if __name__ == "__main__":

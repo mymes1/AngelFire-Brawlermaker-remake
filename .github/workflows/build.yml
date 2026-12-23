@@ -25,29 +25,24 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Dependencies
-        run: |
-          python -m pip install requests
-
       - name: Download and Inspect NBS Offline APK
+        run: |
+          python inspect_nbsoffline.py
+
+      - name: Upload Extracted NBS Offline Metadata & CSVs
+        uses: actions/upload-artifact@v4
+        with:
+          name: nbsoffline-metadata
+          path: extracted_nbsoffline/
+          if-no-files-found: error
+
+      - name: Post Inspection Report to Commit Comment
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          curl -ILv -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -H "Referer: https://brawlmods.natesworks.com/" "https://dl.natesworks.com/nbsoffline.apk" > /tmp/curl_info.txt 2>&1 || true
-          curl -s -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -H "Referer: https://brawlmods.natesworks.com/" "https://dl.natesworks.com/nbsoffline.apk" -o /tmp/resp.html || true
-          
-          # Prepare report for commit comment
-          echo "### NBS Offline Inspection Logs" > /tmp/full_comment.md
-          echo "#### Curl Diagnostics" >> /tmp/full_comment.md
-          echo '```' >> /tmp/full_comment.md
-          cat /tmp/curl_info.txt | head -n 40 >> /tmp/full_comment.md
-          echo '```' >> /tmp/full_comment.md
-          echo "#### Response Body Head" >> /tmp/full_comment.md
-          echo '```html' >> /tmp/full_comment.md
-          head -n 30 /tmp/resp.html >> /tmp/full_comment.md
-          echo '```' >> /tmp/full_comment.md
-          
-          gh api /repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments -F body=@/tmp/full_comment.md || true
+          if [ -f "extracted_nbsoffline/report.md" ]; then
+            gh api /repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments -F body=@extracted_nbsoffline/report.md || true
+          fi
 
   build-exe:
     name: Build Windows Executable (.exe)
