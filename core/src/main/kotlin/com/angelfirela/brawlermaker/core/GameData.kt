@@ -54,6 +54,7 @@ class GameData private constructor(
     internal val takenNames: Set<String>,
     internal val nextSortOrder: Int,
 ) {
+    val isNbsoffline: Boolean get() = files.read("csv_logic/projectiles_logic.csv") != null || (files is ApkGameFiles && files.prefix.contains("luna"))
     private val heroById = heroes.associateBy { it.id }
     private val styleById = styles.associateBy { it.id }
     private val skinById = skins.associateBy { it.id }
@@ -139,8 +140,17 @@ class GameData private constructor(
         private val REQUIRED_OLD = REQUIRED - "skin_confs" + ("skins" to listOf("Name", "Character", "Model", "BlueTexture", "RedTexture"))
 
         /** Freshly parsed copies of every table the app works with. */
-        internal fun tables(files: GameFiles): Map<String, CsvTable> =
-            (if (hasOldLayout(files)) REQUIRED_OLD else REQUIRED).mapValues { (name, columns) -> table(files, name, columns) }
+        internal fun tables(files: GameFiles): Map<String, CsvTable> {
+            val req = if (hasOldLayout(files)) REQUIRED_OLD else REQUIRED
+            val result = LinkedHashMap<String, CsvTable>()
+            for ((name, columns) in req) {
+                val actualName = if (name == "projectiles" && files.read("csv_logic/projectiles.csv") == null && files.read("csv_logic/projectiles_logic.csv") != null) {
+                    "projectiles_logic"
+                } else name
+                result[name] = table(files, actualName, columns)
+            }
+            return result
+        }
 
         private fun hasOldLayout(files: GameFiles) = files.read("csv_logic/skin_confs.csv") == null &&
             files.read("csv_logic/skins.csv")?.let { CsvTable(it).has("Character") } == true
@@ -210,10 +220,24 @@ class GameData private constructor(
         }
 
         private fun table(files: GameFiles, name: String, required: List<String>): CsvTable {
-            val bytes = files.read("csv_logic/$name.csv")
-                ?: throw BrawlerMakerException("This doesn't look like a Brawl Stars game: csv_logic/$name.csv is missing.")
+            var fileName = name
+            var bytes = files.read("csv_logic/$fileName.csv")
+            if (bytes == null && name == "projectiles") {
+                fileName = "projectiles_logic"
+                bytes = files.read("csv_logic/$fileName.csv")
+            }
+            if (bytes == null) {
+                throw BrawlerMakerException("This doesn't look like a Brawl Stars game: csv_logic/$name.csv is missing.")
+            }
             val table = CsvTable(bytes)
-            val missing = required.filterNot(table::has)
+            val missing = required.filterNot { col ->
+                when (col) {
+                    "Projectile" -> table.has("Projectile") || table.has("Projectiles")
+                    "BlueTexture" -> table.has("BlueTexture") || table.has("DiffuseTexture") || table.has("MaterialsFile")
+                    "RedTexture" -> table.has("RedTexture") || table.has("SpecularTexture") || table.has("MaterialsFile")
+                    else -> table.has(col)
+                }
+            }
             if (missing.size == required.size) {
                 throw BrawlerMakerException(
                     "The game's CSV files are compressed or encrypted. Use a modded/offline APK, not the official one."
@@ -226,7 +250,7 @@ class GameData private constructor(
         }
 
         private fun style(row: CsvRow, hero: Hero, isSuper: Boolean): SkillStyle {
-            val projectile = row["Projectile"]
+            val projectile = row["Projectile"].ifEmpty { row["Projectiles"] }
             val plainShot = row["BehaviorType"] == "Attack" && projectile.isNotEmpty() &&
                 row["SummonedCharacter"].isEmpty() && row["SpawnedItem"].isEmpty()
             val volleys = row.int("MsBetweenAttacks").let { if (it > 0) row.int("ActiveTime") / it else 1 }.coerceAtLeast(1)

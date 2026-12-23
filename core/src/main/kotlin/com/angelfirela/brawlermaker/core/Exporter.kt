@@ -31,8 +31,9 @@ object Exporter {
         onProgress: (ExportStage, Float?) -> Unit = { _, _ -> },
     ) {
         onProgress(ExportStage.BUILDING, null)
-        val changes = ModBuilder(GameData.load(ApkGameFiles(base)), readTexture).build(brawlers)
-            .mapKeys { "assets/${it.key}" }
+        val files = ApkGameFiles(base)
+        val changes = ModBuilder(GameData.load(files), readTexture).build(brawlers)
+            .mapKeys { "${files.prefix}${it.key}" }
 
         output.absoluteFile.parentFile.mkdirs()
         val folder = output.absoluteFile.parentFile
@@ -60,8 +61,16 @@ object Exporter {
 
     /** Writes only the changed files, laid out like the game's `assets` folder, for people who mod by hand. */
     fun exportFiles(files: GameFiles, brawlers: List<Brawler>, readTexture: (String) -> ByteArray?, output: File) {
+        val prefix = if (files is ApkGameFiles) files.prefix else "assets/"
         val changes = ModBuilder(GameData.load(files), readTexture).build(brawlers)
         ZipOutputStream(output.outputStream().buffered()).use { zip ->
+            for ((path, bytes) in changes) {
+                zip.putNextEntry(ZipEntry("$prefix$path"))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+    }
             for ((path, bytes) in changes) {
                 zip.putNextEntry(ZipEntry("assets/$path"))
                 zip.write(bytes)

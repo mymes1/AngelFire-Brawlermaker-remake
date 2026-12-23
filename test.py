@@ -588,6 +588,36 @@ class TestBuildWorkflowAndServer(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(resp.get_json()['success'])
 
+    def test_tool_apk_nbsoffline_support_and_assets(self):
+        """Verifies Tool APK has embedded NBS Offline assets and Kotlin source configs."""
+        from build_workflow import build_tool_apk
+
+        apk_path = build_tool_apk()
+        with zipfile.ZipFile(apk_path, 'r') as zf:
+            namelist = zf.namelist()
+            # Assert NBS Offline templates embedded in assets
+            self.assertIn("assets/templates/nbsoffline/characters.csv", namelist)
+            self.assertIn("assets/templates/nbsoffline/skills.csv", namelist)
+            self.assertIn("assets/templates/nbsoffline/cards.csv", namelist)
+            self.assertIn("assets/templates/nbsoffline/projectiles_logic.csv", namelist)
+            self.assertIn("assets/templates/nbsoffline/luna/laser_manifest.json", namelist)
+            self.assertIn("assets/brawler_maker/csv_logic_manager.py", namelist)
+
+        # Assert Kotlin core files configured for NBS Offline
+        base_game_kt = open("core/src/main/kotlin/com/angelfirela/brawlermaker/core/BaseGame.kt").read()
+        self.assertIn("NBS_PAGE_URL", base_game_kt)
+        self.assertIn("NBS_REFERER", base_game_kt)
+        self.assertIn("downloadNbsOffline", base_game_kt)
+
+        game_data_kt = open("core/src/main/kotlin/com/angelfirela/brawlermaker/core/GameData.kt").read()
+        self.assertIn("projectiles_logic", game_data_kt)
+        self.assertIn("Projectiles", game_data_kt)
+        self.assertIn("DiffuseTexture", game_data_kt)
+        self.assertIn("isNbsoffline", game_data_kt)
+
+        exporter_kt = open("core/src/main/kotlin/com/angelfirela/brawlermaker/core/Exporter.kt").read()
+        self.assertIn("files.prefix", exporter_kt)
+
 
 if __name__ == "__main__":
     unittest.main()

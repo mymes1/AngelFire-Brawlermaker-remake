@@ -127,6 +127,15 @@ Through automated pipeline extraction and reverse inspection of `https://dl.nate
 - **Dynamic Projectiles:** Dynamically scans `projectiles_logic.csv` and populates the UI dropdown with over 800+ projectiles from modern Brawl Stars and custom offline mods.
 - **Download Fallback & Resilience:** Browser User-Agent and Referer headers added to bypass Cloudflare bot filtering, with automated fallback to `curl`. Authentic templates included in `templates/nbsoffline` for offline development and testing.
 
+### 6.3 Mobile Tool APK (`com.angelfirela.brawlermaker`) NBS Offline Fixes
+- **Direct NBS Offline Downloading:** Updated `BaseGame.kt` with `downloadNbsOffline()` and `open()` sending `Referer: https://brawlmods.natesworks.com/` and browser User-Agent headers, preventing HTTP 403 blocks from Cloudflare on `dl.natesworks.com`.
+- **Pre-Downloaded APK Support in `GameData.kt`:**
+  - Resolved missing `csv_logic/projectiles.csv` by seamlessly falling back to `csv_logic/projectiles_logic.csv`.
+  - Added schema tolerance for `skills.csv` checking either `Projectile` or `Projectiles` (modern NBS Offline plural convention).
+  - Added texture column tolerance for `skins.csv` accepting `DiffuseTexture` or `MaterialsFile` in lieu of legacy `BlueTexture`/`RedTexture`.
+- **Luna Folder Path Patching in `Exporter.kt`:** Fixed entry mapping to prefix changed files with `${files.prefix}` (e.g. `assets/luna/mods/laser/assets/`) rather than hardcoding `assets/`, ensuring repacked files overwrite the active mod assets.
+- **Tool APK Asset Bundling:** Updated `build_workflow.py` to embed all NBS Offline authentic templates (`assets/templates/nbsoffline/`) and logic engines into the packaged `AngelFire's Brawler Maker.apk`.
+
 ---
 
 ## 7. Cross-Platform & Runtime Enhancements

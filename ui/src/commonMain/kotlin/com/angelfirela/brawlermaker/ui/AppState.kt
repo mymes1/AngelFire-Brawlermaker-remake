@@ -96,14 +96,21 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) {
 
     fun useOtherGame() = gameWork("Opening the game", canCancel = false) { openOtherGame() }
 
-    fun downloadGame() = gameWork("Downloading the game", canCancel = true) { progress ->
-        BaseGame.download(library.baseApk, progress)
+    fun downloadGame() = downloadNbsOffline()
+
+    fun downloadNbsOffline() = gameWork("Downloading NBS Offline", canCancel = true) { progress ->
+        BaseGame.downloadNbsOffline(library.baseApk, progress)
+        openBaseGame()
+    }
+
+    fun downloadV29() = gameWork("Downloading v29", canCancel = true) { progress ->
+        BaseGame.downloadV29(library.baseApk, progress)
         openBaseGame()
     }
 
     fun pickGame() {
         scope.launch {
-            val picked = platform.openFile("Choose a Brawl Stars v29 APK", listOf("apk", "zip")) ?: return@launch
+            val picked = platform.openFile("Choose NBS Offline or Brawl Stars v29 APK", listOf("apk", "zip")) ?: return@launch
             gameWork("Copying the game", canCancel = true) { progress ->
                 picked.open().use { BaseGame.import(it, picked.size, library.baseApk, onProgress = progress) }
                 openBaseGame()

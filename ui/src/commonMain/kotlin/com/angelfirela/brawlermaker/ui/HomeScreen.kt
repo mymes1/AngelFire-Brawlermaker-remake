@@ -99,7 +99,8 @@ private fun GamePanel(state: AppState) = Column(verticalArrangement = Arrangemen
     )
     @Composable
     fun Sources(primary: String, action: () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BrawlButton(primary, action, color = Palette.green)
+        BrawlButton("Download NBS Offline (1.85 GB)", state::downloadNbsOffline, color = Palette.green)
+        BrawlButton("Download v29 (155 MB)", state::downloadV29, color = Palette.panelLight)
         BrawlButton("Use my own APK", state::pickGame, color = Palette.blue)
     }
     when (val game = state.game) {
@@ -111,7 +112,7 @@ private fun GamePanel(state: AppState) = Column(verticalArrangement = Arrangemen
         GameStatus.Missing -> Panel(Modifier.fillMaxWidth()) {
             SectionTitle("Get the game first")
             Body(
-                "Brawler Maker adds your brawlers to Brawl Stars v29 Offline. It only has to be downloaded once (${BaseGame.SIZE_LABEL}).",
+                "Brawler Maker adds your brawlers to NBS Offline or Brawl Stars v29. Download directly or pick your pre-downloaded APK.",
                 size = 15.sp,
             )
             Sources("Download", state::downloadGame)
@@ -121,10 +122,10 @@ private fun GamePanel(state: AppState) = Column(verticalArrangement = Arrangemen
             SectionTitle("That didn't work")
             Body(game.message, size = 15.sp, color = Palette.warning)
             // A wrong file never replaces a game that already works, so offer that one first.
-            if (state.hasBaseGame) Sources("Back to v29", state::useDownloadedGame) else Sources("Try the download again", state::downloadGame)
+            if (state.hasBaseGame) Sources("Back to base game", state::useDownloadedGame) else Sources("Try download again", state::downloadGame)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.hasBaseGame) BrawlButton("Download v29 again", state::downloadGame, color = Palette.panelLight, size = 13.sp, padding = smallPadding)
-                BrawlButton("Open download page", { state.platform.openUrl(BaseGame.PAGE_URL) }, color = Palette.panelLight, size = 13.sp, padding = smallPadding)
+                if (state.hasBaseGame) BrawlButton("Download again", state::downloadGame, color = Palette.panelLight, size = 13.sp, padding = smallPadding)
+                BrawlButton("Open NBS page", { state.platform.openUrl(BaseGame.NBS_PAGE_URL) }, color = Palette.panelLight, size = 13.sp, padding = smallPadding)
                 AdvancedButton()
             }
         }
@@ -136,12 +137,12 @@ private fun GamePanel(state: AppState) = Column(verticalArrangement = Arrangemen
                 when {
                     game.folder != null -> "Using the files in ${game.folder.name}"
                     game.isOther -> "Using your other version: ${game.data.heroes.size} brawlers"
-                    else -> "Base game ready: ${game.data.heroes.size} brawlers"
+                    else -> "Base game ready (${if (game.data.isNbsoffline) "NBS Offline" else "v29"}): ${game.data.heroes.size} brawlers"
                 },
                 color = Color.White, size = 15.sp,
             )
             if (game.folder != null || game.isOther) {
-                BrawlButton("Back to v29", state::useDownloadedGame, color = Palette.yellow, size = 13.sp, padding = smallPadding)
+                BrawlButton("Back to base game", state::useDownloadedGame, color = Palette.yellow, size = 13.sp, padding = smallPadding)
             } else BrawlButton("Change APK", state::pickGame, color = Palette.panelLight, size = 13.sp, padding = smallPadding)
             AdvancedButton()
         }

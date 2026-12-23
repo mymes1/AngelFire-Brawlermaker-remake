@@ -352,6 +352,25 @@ def build_tool_apk(*args, **kwargs) -> str:
                         rel = os.path.relpath(fp, assets_dir)
                         zf.write(fp, f"assets/{rel}")
 
+        # Embed authentic NBS Offline templates into Tool APK assets
+        templates_nbsoffline = os.path.join(os.getcwd(), "templates", "nbsoffline")
+        if os.path.exists(templates_nbsoffline):
+            for root, _, files in os.walk(templates_nbsoffline):
+                for f in files:
+                    fp = os.path.join(root, f)
+                    rel = os.path.relpath(fp, templates_nbsoffline)
+                    zf.write(fp, f"assets/templates/nbsoffline/{rel}")
+
+        # Embed brawler_maker engine package into Tool APK assets
+        bm_dir = os.path.join(os.getcwd(), "brawler_maker")
+        if os.path.exists(bm_dir):
+            for root, _, files in os.walk(bm_dir):
+                for f in files:
+                    if f.endswith(".py"):
+                        fp = os.path.join(root, f)
+                        rel = os.path.relpath(fp, bm_dir)
+                        zf.write(fp, f"assets/brawler_maker/{rel}")
+
         # Add launcher icon
         ico_file = os.path.join(os.getcwd(), "files", "brawlmaker.ico")
         if not os.path.exists(ico_file):

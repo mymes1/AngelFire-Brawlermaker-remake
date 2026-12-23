@@ -11,19 +11,36 @@ import java.util.Base64
 
 /** Where the base game comes from. */
 object BaseGame {
-    const val PAGE_URL = "https://www.mediafire.com/file/8sqpv4d3iupl6pc/BrawlStars-v29-Offline.apk"
-    const val SIZE_LABEL = "155 MB"
+    const val NBS_PAGE_URL = "https://dl.natesworks.com/nbsoffline.apk"
+    const val NBS_SIZE_LABEL = "1.85 GB"
+    const val NBS_REFERER = "https://brawlmods.natesworks.com/"
+
+    const val V29_PAGE_URL = "https://www.mediafire.com/file/8sqpv4d3iupl6pc/BrawlStars-v29-Offline.apk"
+    const val V29_SIZE_LABEL = "155 MB"
+
+    // Default download constants (NBS Offline by default)
+    const val PAGE_URL = NBS_PAGE_URL
+    const val SIZE_LABEL = NBS_SIZE_LABEL
+
     private const val ATTEMPTS = 4
     private const val RETRY_DELAY_MS = 1000L
     private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
-    /** Downloads the base game to [target]. [onProgress] gets a fraction, and may throw to cancel. */
-    fun download(target: File, onProgress: (Float) -> Unit) = replace(target) { part ->
-        val page = retrying { open(PAGE_URL).use { it.inputStream.readBytes().toString(Charsets.UTF_8) } }
+    /** Downloads NBS Offline APK directly to [target]. */
+    fun downloadNbsOffline(target: File, onProgress: (Float) -> Unit) = replace(target) { part ->
+        fetch(NBS_PAGE_URL, part, referer = NBS_REFERER, onProgress = onProgress)
+    }
+
+    /** Downloads classic v29 APK from MediaFire to [target]. */
+    fun downloadV29(target: File, onProgress: (Float) -> Unit) = replace(target) { part ->
+        val page = retrying { open(V29_PAGE_URL).use { it.inputStream.readBytes().toString(Charsets.UTF_8) } }
         val link = directLink(page)
             ?: throw BrawlerMakerException("MediaFire didn't give a download link. Open the page and pick the APK yourself.")
-        fetch(link, part, onProgress)
+        fetch(link, part, onProgress = onProgress)
     }
+
+    /** Downloads the base game to [target]. [onProgress] gets a fraction, and may throw to cancel. */
+    fun download(target: File, onProgress: (Float) -> Unit) = downloadNbsOffline(target, onProgress)
 
     /** Copies a user-picked game to [target]. [anyVersion] also allows older games and ZIPs of loose CSV files. */
     fun import(source: InputStream, size: Long, target: File, anyVersion: Boolean = false, onProgress: (Float) -> Unit) = replace(target, anyVersion) { part ->
@@ -31,13 +48,13 @@ object BaseGame {
     }
 
     /** Fetches [link], picking up where it left off when the connection drops, as phones' often do. */
-    internal fun fetch(link: String, part: File, onProgress: (Float) -> Unit) {
+    internal fun fetch(link: String, part: File, referer: String? = null, onProgress: (Float) -> Unit) {
         var done = 0L
         retrying(madeProgress = { part.length() > done }) {
             done = part.length()
-            open(link, from = done).use { connection ->
+            open(link, from = done, referer = referer).use { connection ->
                 if (connection.contentType.orEmpty().startsWith("text/")) {
-                    throw BrawlerMakerException("MediaFire sent a web page instead of the APK. Open the page and pick the APK yourself.")
+                    throw BrawlerMakerException("Server sent a web page instead of the APK. Open the page and pick the APK yourself.")
                 }
                 // 200 instead of 206 means the server ignored the offset and is starting over.
                 val start = if (connection.responseCode == HttpURLConnection.HTTP_PARTIAL) done else 0L
@@ -110,12 +127,17 @@ object BaseGame {
         return Regex("https://download[0-9]*\\.mediafire\\.com/[^\"'\\s]+").find(page)?.value
     }
 
-    private fun open(url: String, from: Long = 0): HttpURLConnection {
+    private fun open(url: String, from: Long = 0, referer: String? = null): HttpURLConnection {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.setRequestProperty("User-Agent", USER_AGENT)
+        if (referer != null) {
+            connection.setRequestProperty("Referer", referer)
+        }
+        connection.setRequestProperty("Accept", "*/*")
         if (from > 0) connection.setRequestProperty("Range", "bytes=$from-")
-        connection.connectTimeout = 20_000
-        connection.readTimeout = 30_000
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 45_000
+        connection.instanceFollowRedirects = true
         if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
         return connection
     }

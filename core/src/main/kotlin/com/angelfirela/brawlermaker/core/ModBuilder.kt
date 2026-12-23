@@ -7,7 +7,7 @@ import java.text.Normalizer
  * (relative to `assets/`) to new contents, so a failure can never leave a half-made game behind.
  */
 class ModBuilder(private val game: GameData, private val readTexture: (String) -> ByteArray?) {
-    private val tables = GameData.tables(game.files) - "projectiles"
+    private val tables = GameData.tables(game.files) - "projectiles" - "projectiles_logic"
     private val texts = game.files.list("localization")
         .filter { it.endsWith(".csv") }
         .associateWith { CsvTable(game.files.read(it) ?: ByteArray(0)) }
@@ -103,6 +103,7 @@ class ModBuilder(private val game: GameData, private val readTexture: (String) -
         val values = LinkedHashMap<String, String>()
         MODEL_COLUMNS.associateWithTo(values) { modelHero.row[it] }
         ATTACK_COLUMNS.associateWithTo(values) { attackHero.row[it] }
+        val iconSwf = game.defaultHero.row["IconSWF"].takeIf { it.isNotEmpty() } ?: "sc/ui.sc"
         values += mapOf(
             "Name" to id,
             "WeaponSkill" to "${id}Weapon",
@@ -113,7 +114,7 @@ class ModBuilder(private val game: GameData, private val readTexture: (String) -
             "DefaultSkin" to "${id}Default",
             "Scale" to "${brawler.size}",
             "TID" to tid,
-            "IconSWF" to "sc/ui.sc",
+            "IconSWF" to iconSwf,
             "IconExportName" to (game.hero(brawler.portrait) ?: game.defaultHero).icon,
         )
         tables.getValue("characters").append(game.defaultHero.row, values)
@@ -131,7 +132,12 @@ class ModBuilder(private val game: GameData, private val readTexture: (String) -
         }
         val look = LinkedHashMap<String, String>()
         for (column in TEXTURE_COLUMNS) look[column] = custom ?: texture?.row?.get(column).orEmpty()
-        if (custom == null) look["MaterialsFile"] = texture?.row?.get("MaterialsFile").orEmpty()
+        if (custom != null) {
+            look["DiffuseTexture"] = custom
+        } else if (texture != null) {
+            look["DiffuseTexture"] = texture.row["DiffuseTexture"]
+            look["MaterialsFile"] = texture.row["MaterialsFile"]
+        }
         // Projectile overrides on the skin would win over the ones chosen for the skills.
         val conf = PROJECTILE_COLUMNS.associateWith { "" } + mapOf("Name" to "${id}Default", "Character" to id)
 
@@ -162,6 +168,16 @@ class ModBuilder(private val game: GameData, private val readTexture: (String) -
         if (style.firesProjectiles) {
             values["Spread"] = "${skill.spread}"
             values["NumBulletsInOneAttack"] = "${skill.projectiles}"
+            if (skill.projectile != null && skill.projectile != style.projectile) {
+                values["Projectile"] = skill.projectile
+                values["Projectiles"] = skill.projectile
+                // Take the muzzle flash and sound that belong to the new projectile when we know them.
+                game.styles.firstOrNull { it.projectile == skill.projectile }?.let {
+                    values["AttackEffect"] = it.row["AttackEffect"]
+                    values["ButtonExportName"] = it.row["ButtonExportName"]
+                }
+            }
+        }
             if (skill.projectile != null && skill.projectile != style.projectile) {
                 values["Projectile"] = skill.projectile
                 // Take the muzzle flash and sound that belong to the new projectile when we know them.
