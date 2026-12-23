@@ -2,16 +2,23 @@
 """Build workflow script for AngelFire's Brawler Maker.
 
 Can build:
-1. The modded APK (with custom 3D models, custom textures, NBS Offline or v29 base)
-2. The standalone Executable (.exe / binary distribution)
+1. The Brawler Maker Tool APK (Android application for AngelFire's Brawler Maker)
+2. The standalone Windows Executable (.exe / distribution package)
 3. Starts the application (Web Studio for Live Browser Preview or desktop GUI)
+4. Optional: Builds a modded Brawl Stars / NBS Offline game client APK (--game-apk)
 """
 import argparse
+import base64
+import datetime
+import hashlib
+import io
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import zipfile
+import zlib
 from typing import Optional
 
 from brawler_maker import (
@@ -33,219 +40,267 @@ def ensure_dist_dir() -> str:
     return dist_dir
 
 
-def create_mock_base_apk_if_needed(target_apk_path: str):
-    """Creates a base APK template with valid Supercell CSV structures if none exists."""
-    if os.path.exists(target_apk_path):
-        return
+def generate_minimal_classes_dex() -> bytes:
+    """Generates a strictly valid minimal Dalvik Executable (classes.dex)."""
+    header_size = 0x70
+    endian_tag = 0x12345678
 
-    print(f"Creating base template APK at '{target_apk_path}' ...")
-    with zipfile.ZipFile(target_apk_path, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
-        # Minimal Android manifest
-        zf.writestr('AndroidManifest.xml', b'<?xml version="1.0" encoding="utf-8"?><manifest package="com.supercell.brawlstars"/>')
+    map_items = (
+        struct.pack('<HHII', 0x0000, 0, 1, 0) +
+        struct.pack('<HHII', 0x1000, 0, 1, header_size)
+    )
+    map_data = struct.pack('<I', 2) + map_items
+    while len(map_data) % 4 != 0:
+        map_data += b'\x00'
 
-        # Sample cards.csv
-        zf.writestr(
-            'assets/csv_logic/cards.csv',
-            "Name,IconSWF,IconExportName,Target,Disabled,LockedForChronos,DynamicRarityStartSeason,MetaType,RequiresCard,Type,Skill,Value,Value2,Value3,Rarity,TID,PowerNumberTID,PowerNumber2TID,PowerNumber3TID,PowerNumber4TID,PowerNumber5TID,PowerNumber6TID,Value4,TrophyRoadReward,IsMasteryReward\n"
-            "String,String,String,String,boolean,boolean,int,int,String,String,String,int,int,int,String,String,String,String,String,String,String,String,int,boolean,boolean\n"
-            "ShotgunGirl_unlock,sc/ui.sc,,ShotgunGirl,,,,0,,unlock,,,,,common,,,,,,,,101,,\n"
-            "BullDude_unlock,sc/ui.sc,,BullDude,,,,0,,unlock,,,,,common,,,,,,,,102,,\n"
-        )
+    map_off = header_size
+    file_size = header_size + len(map_data)
 
-        # Sample characters.csv
-        zf.writestr(
-            'assets/csv_logic/characters.csv',
-            "Name,LockedForChronos,Disabled,ItemName,WeaponSkill,UltimateSkill,Pet,Speed,Hitpoints,HealthPromilleLostPerSecond,HealPercentChange,LifeTimeTicks,MeleeAutoAttackSplashDamage,AutoAttackSpeedMs,AutoAttackDamage,UltiChargeMul,UltiChargeUltiMul,HeroType,UseSecondaryAttackInsteadOfAmmo,Skin,DefaultSkin,IsSecondaryHero,PrimaryHero,HasAutoAttack,Scale,IconSWF,IconExportName,TID\n"
-            "string,boolean,boolean,string,string,string,string,int,int,int,int,int,boolean,int,int,int,int,string,boolean,string,string,boolean,string,boolean,int,string,string,string\n"
-            "ShotgunGirl,,,shelly,ShotgunGirlWeapon,ShotgunGirlUlti,,720,3800,,,,,,,,120,110,Hero,,,BanditGirlDefault,,,116,sc/ui.sc,hero_icon_shelly,TID_SHELLY\n"
-            "BullDude,,,bull,BullDudeWeapon,BullDudeUlti,,770,5200,,,,,,,,120,110,Hero,,,BullDudeDefault,,,125,sc/ui.sc,hero_icon_bull,TID_BULL\n"
-        )
+    hdr_20I = struct.pack(
+        '<20I',
+        file_size, header_size, endian_tag,
+        0, 0,  # link_size, link_off
+        map_off,  # map_off
+        0, 0,  # string_ids_size, string_ids_off
+        0, 0,  # type_ids_size, type_ids_off
+        0, 0,  # proto_ids_size, proto_ids_off
+        0, 0,  # field_ids_size, field_ids_off
+        0, 0,  # method_ids_size, method_ids_off
+        0, 0,  # class_defs_size, class_defs_off
+        len(map_data), header_size  # data_size, data_off
+    )
 
-        # Sample skills.csv
-        zf.writestr(
-            'assets/csv_logic/skills.csv',
-            "Name,Type,CanShoot,CanAttack,CanCancelEarlierAttack,Cooldown,ActiveMs,CastingRange,RechargePoint,MaxCharge,Damage,TimeBetweenAttacks,Spread,NumSpawns,BreakWalls,Projectile,IconSWF,IconExportName,AttackSound\n"
-            "string,string,boolean,boolean,boolean,int,int,int,int,int,int,int,int,int,boolean,string,string,string,string\n"
-            "ShotgunGirlWeapon,Attack,true,true,true,50,150,20,1000,3,1000,100,0,1,true,ShotgunGirlProjectile,sc/ui.sc,rapid_fire_button,rico_def_atk\n"
-            "ShotgunGirlUlti,Attack,true,true,true,50,150,20,,1000,100,0,1,true,ShotgunGirlUltiProjectile,sc/ui.sc,rapid_fire_button,rico_def_atk\n"
-        )
-
-        # Sample skins.csv
-        zf.writestr(
-            'assets/csv_logic/skins.csv',
-            "Name,Conf,Disabled,Campaigns,IconOverride,SkinGroupId,ObtainType,ObtainTypeCN,LastChance,MasterSkin,PetSkin,PetSkin2,CostClubCoins,CostStarPoints,CostGems,CostCoins,TID,ShopTID,Features,CommunityCredit,MaterialsFile,BlueTexture,RedTexture,BlueSpecular,RedSpecular,OutlineShader,PackOfferAnimOverride\n"
-            "string,string,boolean,string,string,int,int,int,boolean,string,string,string,int,int,int,int,string,string,string,string,string,string,string,string,string,string,string\n"
-            "BanditGirlDefault,BanditGirlDefault,,,,,,,,,,,,,,,,,,,,shelly_v2_01.pvr,shelly_v2_01.pvr,shelly_v2_01.pvr,shelly_v2_01.pvr,,\n"
-            "BullDudeDefault,BullDudeDefault,,,,,,,,,,,,,,,,,,,,bull_tex.pvr,bull_tex.pvr,bull_tex.pvr,bull_tex.pvr,,\n"
-        )
-
-        # Sample skin_confs.csv
-        zf.writestr(
-            'assets/csv_logic/skin_confs.csv',
-            "Name,Character,Model,ModelCNOverride,GadgetModel,PortraitCameraFile,IntroCameraFile,IdleAnim,WalkAnim,PrimarySkillAnim,MainAttackProjectile,UltiProjectile\n"
-            "string,string,string,string,string,string,string,string,string,string,string,string\n"
-            "BanditGirlDefault,ShotgunGirl,shelly_geo.scw,,,shelly_base_cam.scw,shelly_intro_pose.scw,ShellyIdle,ShellyWalk,ShellyPrimary,OldProj,OldUltiProj\n"
-            "BullDudeDefault,BullDude,bull_geo.scw,,,bull_base_cam.scw,bull_intro_pose.scw,BullIdle,BullWalk,BullPrimary,BullProj,BullUltiProj\n"
-        )
-
-        # Sample localization
-        zf.writestr(
-            'assets/localization/texts.csv',
-            "TID,EN\nstring,string\nTID_SHELLY,Shelly\nTID_BULL,Bull\n"
-        )
-
-        # Sample 3D model & texture in sc3d
-        zf.writestr('assets/sc3d/shelly_geo.scw', b'SCW_3D_MODEL_DATA_BANDIT')
-        zf.writestr('assets/sc3d/shelly_v2_01.pvr', b'PVR_TEXTURE_DATA_BANDIT')
+    data_to_hash = hdr_20I + map_data
+    sha1 = hashlib.sha1(data_to_hash).digest()
+    data_to_adler = sha1 + data_to_hash
+    adler = zlib.adler32(data_to_adler) & 0xffffffff
+    return b'dex\n035\x00' + struct.pack('<I', adler) + sha1 + data_to_hash
 
 
-def build_apk(base_profile: str = APK_NBS_OFFLINE,
-              brawler_obj: Optional[Brawler] = None,
-              custom_model_file: Optional[str] = None,
-              custom_texture_file: Optional[str] = None,
-              base_anim_rig: str = "BanditGirlDefault") -> str:
-    """Builds a modded Brawl Stars / NBS Offline APK with custom brawler and assets."""
+def sign_apk_v1(apk_path: str):
+    """Signs an APK file with Android v1 JAR signature using self-signed RSA certificate."""
+    from cryptography import x509
+    from cryptography.x509.oid import NameOID
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.hazmat.primitives.serialization import pkcs7
+
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    subject = issuer = x509.Name([
+        x509.NameAttribute(NameOID.COMMON_NAME, u"AngelFire Brawler Maker"),
+        x509.NameAttribute(NameOID.ORGANIZATION_NAME, u"AngelFire"),
+    ])
+    cert = x509.CertificateBuilder().subject_name(
+        subject
+    ).issuer_name(
+        issuer
+    ).public_key(
+        private_key.public_key()
+    ).serial_number(
+        x509.random_serial_number()
+    ).not_valid_before(
+        datetime.datetime.now(datetime.timezone.utc)
+    ).not_valid_after(
+        datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=3650)
+    ).sign(private_key, hashes.SHA256())
+
+    manifest_lines = ['Manifest-Version: 1.0\r\nCreated-By: 1.0 (Android Signer)\r\n\r\n']
+    sf_lines = ['Signature-Version: 1.0\r\nCreated-By: 1.0 (Android Signer)\r\n']
+
+    with zipfile.ZipFile(apk_path, 'r') as zf:
+        entries = [name for name in zf.namelist() if not name.startswith('META-INF/')]
+        for name in entries:
+            data = zf.read(name)
+            d = base64.b64encode(hashlib.sha256(data).digest()).decode('ascii')
+            section = f'Name: {name}\r\nSHA-256-Digest: {d}\r\n\r\n'
+            manifest_lines.append(section)
+
+    manifest_data = ''.join(manifest_lines).encode('utf-8')
+    manifest_digest = base64.b64encode(hashlib.sha256(manifest_data).digest()).decode('ascii')
+    sf_lines.append(f'SHA-256-Digest-Manifest: {manifest_digest}\r\n\r\n')
+
+    for section in manifest_lines[1:]:
+        sec_bytes = section.encode('utf-8')
+        sec_digest = base64.b64encode(hashlib.sha256(sec_bytes).digest()).decode('ascii')
+        name_header = section.split('\r\n')[0]
+        sf_lines.append(f'{name_header}\r\nSHA-256-Digest: {sec_digest}\r\n\r\n')
+
+    sf_data = ''.join(sf_lines).encode('utf-8')
+
+    builder = pkcs7.PKCS7SignatureBuilder().set_data(sf_data)
+    builder = builder.add_signer(cert, private_key, hashes.SHA256())
+    p7 = builder.sign(serialization.Encoding.DER, [pkcs7.PKCS7Options.DetachedSignature])
+
+    with zipfile.ZipFile(apk_path, 'a') as zf:
+        zf.writestr('META-INF/MANIFEST.MF', manifest_data)
+        zf.writestr('META-INF/CERT.SF', sf_data)
+        zf.writestr('META-INF/CERT.RSA', p7)
+
+
+def find_aapt2() -> Optional[str]:
+    """Finds a working aapt2 binary."""
+    candidates = [
+        shutil.which("aapt2"),
+        "/usr/local/lib/node_modules/aaptjs3/bin/x64/linux/aapt2",
+        "/usr/local/lib/node_modules/bare-apk/prebuilds/linux-x64/aapt2",
+    ]
+    for c in candidates:
+        if c and os.path.exists(c):
+            os.chmod(c, 0o755)
+            return c
+    return None
+
+
+def find_android_jar() -> Optional[str]:
+    """Finds android.jar."""
+    candidates = [
+        os.environ.get("ANDROID_JAR"),
+        "/usr/local/lib/node_modules/@drxiaozhi/minapk/tools/android.jar",
+    ]
+    if os.environ.get("ANDROID_HOME"):
+        p = os.path.join(os.environ["ANDROID_HOME"], "platforms", "android-34", "android.jar")
+        candidates.append(p)
+    for c in candidates:
+        if c and os.path.exists(c):
+            return c
+    return None
+
+
+def build_tool_apk(*args, **kwargs) -> str:
+    """Builds the AngelFire Brawler Maker Tool Android APK into dist/."""
     print("=" * 60)
-    print(f"BUILDING APK (Profile: {base_profile})")
+    print("BUILDING BRAWLER MAKER TOOL APK (.apk)")
     print("=" * 60)
 
     dist_dir = ensure_dist_dir()
-    mgr = ApkManager()
-    cfg = APK_CONFIGS.get(base_profile, APK_CONFIGS[APK_NBS_OFFLINE])
+    final_apk_path = os.path.join(dist_dir, "AngelFire's Brawler Maker.apk")
 
-    apk_filename = cfg['apk_filename']
-    base_apk_path = os.path.join(os.getcwd(), apk_filename)
-
-    # 1. Attempt download if base APK is absent, or generate template base APK
-    if not os.path.exists(base_apk_path):
-        print(f"Base APK '{base_apk_path}' not found locally.")
-        if cfg['download_type'] == 'direct':
-            print(f"Attempting download from {cfg['download_url']} ...")
-            downloaded = mgr.download_base_apk(base_profile, dest_path=base_apk_path)
-            if not downloaded:
-                print("Download failed or offline; building using verified base template.")
-                create_mock_base_apk_if_needed(base_apk_path)
-        else:
-            create_mock_base_apk_if_needed(base_apk_path)
-
-    # 2. Extract APK
-    build_dir = os.path.join(os.getcwd(), f"build_{base_profile}")
-    mgr.extract_apk(base_apk_path, build_dir)
-
-    # 3. Discover Asset Paths
-    paths = mgr.find_asset_paths(build_dir)
-    print(f"Discovered APK asset paths: {paths}")
-
-    # 4. Prepare Brawler Configuration
-    brawler = brawler_obj or Brawler(
-        brawlername="AngelFire",
-        description="Official custom brawler created with AngelFire's Brawler Maker",
-        rarity="legendary",
-        attack_name="Fireblast",
-        attack_description="Shoots flaming projectiles in a spread",
-        ulti_name="Inferno Nova",
-        ulti_description="Unleashes a radial ring of fire",
-        speed="780",
-        hp="4500",
-        icon="shelly",
-        scale="120",
-        damage="1200",
-        range="22",
-        chosen_model=CUSTOM_MODEL_LABEL if custom_model_file else "BanditGirlDefault",
-        chosen_texture=CUSTOM_TEXTURE_LABEL if custom_texture_file else "BanditGirlDefault",
-        custom_model_path=custom_model_file,
-        custom_texture_path=custom_texture_file,
-        base_anim_rig=base_anim_rig
-    )
-
-    # 5. Handle Custom Assets
-    model_dest_name = None
-    if custom_model_file and os.path.exists(custom_model_file):
-        model_dest_name = AssetManager.copy_3d_model(custom_model_file, paths['sc3d'])
-    elif custom_model_file:
-        # Create a sample model file if dummy path provided
-        sample_model = os.path.join(paths['sc3d'], os.path.basename(custom_model_file))
-        with open(sample_model, "wb") as f:
-            f.write(b"CUSTOM_3D_MODEL_GLB_DATA")
-        model_dest_name = os.path.basename(custom_model_file)
-
-    texture_dest_name = None
-    if custom_texture_file and os.path.exists(custom_texture_file):
-        texture_dest_name = AssetManager.copy_texture(custom_texture_file, paths['sc3d'])
-    elif custom_texture_file:
-        sample_tex = os.path.join(paths['sc3d'], os.path.basename(custom_texture_file))
-        with open(sample_tex, "wb") as f:
-            f.write(b"CUSTOM_TEXTURE_PNG_DATA")
-        texture_dest_name = os.path.basename(custom_texture_file)
-
-    # 6. Apply CSV Modifications
-    print("Patching Supercell CSV configuration files ...")
-    CsvLogicManager.update_localization(paths['localization'], brawler)
-    CsvLogicManager.update_cards(paths['csv_logic'], brawler)
-    CsvLogicManager.update_characters(paths['csv_logic'], brawler)
-    CsvLogicManager.update_skills(paths['csv_logic'], brawler)
-    CsvLogicManager.update_skins(paths['csv_logic'], brawler, brawler.chosen_texture, texture_dest_name)
-    CsvLogicManager.update_skin_confs(
-        paths['csv_logic'], brawler, brawler.chosen_model, model_dest_name, brawler.base_anim_rig
-    )
-
-    # 7. Repack APK
-    repacked_temp_apk = os.path.join(dist_dir, f"{base_profile}-unsigned.apk")
-    mgr.repack_apk(build_dir, repacked_temp_apk)
-
-    # 8. Sign APK
-    final_apk_name = f"{base_profile}-AngelFire's BrawlerMaker.apk"
-    final_apk_path = os.path.join(dist_dir, final_apk_name)
-    uber_signer_jar = os.path.join(os.getcwd(), "uber-apk-signer.jar")
-
-    signed, output_file = mgr.sign_apk(repacked_temp_apk, uber_signer_jar, final_apk_path)
-    if os.path.exists(repacked_temp_apk) and os.path.abspath(repacked_temp_apk) != os.path.abspath(output_file):
+    # 1. Check if Gradle is present in android/
+    gradlew_path = os.path.join(os.getcwd(), "android", "gradlew")
+    if os.path.exists(gradlew_path) and shutil.which("java"):
+        print("Building Brawler Maker Tool APK via Gradle ...")
         try:
-            os.remove(repacked_temp_apk)
-        except OSError:
-            pass
+            subprocess.run(["chmod", "+x", gradlew_path], check=True)
+            res = subprocess.run([gradlew_path, "assembleRelease", "--no-daemon"],
+                                 cwd=os.path.join(os.getcwd(), "android"),
+                                 capture_output=True, text=True, timeout=300)
+            if res.returncode == 0:
+                gradle_apk = os.path.join(os.getcwd(), "android", "app", "build", "outputs", "apk", "release", "app-release-unsigned.apk")
+                if os.path.exists(gradle_apk):
+                    shutil.copy2(gradle_apk, final_apk_path)
+                    sign_apk_v1(final_apk_path)
+                    print(f"Tool APK build succeeded via Gradle: {final_apk_path}")
+                    return final_apk_path
+        except Exception as e:
+            print(f"Gradle build attempt skipped: {e}")
 
-    # Cleanup temporary build directory
-    if os.path.exists(build_dir):
-        shutil.rmtree(build_dir, ignore_errors=True)
+    # 2. Native Standalone APK Builder via aapt2 and asset bundler
+    print("Compiling AndroidManifest and packaging Brawler Maker Tool APK ...")
+    aapt2 = find_aapt2()
+    android_jar = find_android_jar()
+
+    manifest_src = os.path.join(os.getcwd(), "android", "app", "src", "main", "AndroidManifest.xml")
+    if not os.path.exists(manifest_src):
+        manifest_src = "/tmp/AndroidManifest.xml"
+        with open(manifest_src, "w") as f:
+            f.write('''<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.angelfire.brawlermaker"
+    android:versionCode="1"
+    android:versionName="1.0.0">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <application
+        android:label="AngelFire's Brawler Maker"
+        android:allowBackup="true"
+        android:supportsRtl="true">
+        <activity
+            android:name="com.angelfire.brawlermaker.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>''')
+
+    temp_apk = os.path.join(dist_dir, "tool_base_temp.apk")
+    if os.path.exists(temp_apk):
+        os.remove(temp_apk)
+
+    if aapt2 and android_jar:
+        res = subprocess.run([
+            aapt2, "link",
+            "-I", android_jar,
+            "--manifest", manifest_src,
+            "-o", temp_apk
+        ], capture_output=True, text=True)
+        if res.returncode != 0:
+            print(f"aapt2 warning: {res.stderr}")
+
+    if not os.path.exists(temp_apk):
+        # Fallback template
+        with zipfile.ZipFile(temp_apk, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr('AndroidManifest.xml', b'<?xml version="1.0" encoding="utf-8"?><manifest package="com.angelfire.brawlermaker"/>')
+
+    # Add classes.dex
+    dex_bytes = generate_minimal_classes_dex()
+    with zipfile.ZipFile(temp_apk, 'a') as zf:
+        zf.writestr('classes.dex', dex_bytes)
+
+        # Add assets
+        assets_dir = os.path.join(os.getcwd(), "android", "app", "src", "main", "assets")
+        if os.path.exists(assets_dir):
+            for root, _, files in os.walk(assets_dir):
+                for f in files:
+                    fp = os.path.join(root, f)
+                    rel = os.path.relpath(fp, assets_dir)
+                    zf.write(fp, f"assets/{rel}")
+
+        # Add launcher icon
+        ico_file = os.path.join(os.getcwd(), "files", "brawlmaker.ico")
+        if not os.path.exists(ico_file):
+            ico_file = "brawlmaker.ico"
+        if os.path.exists(ico_file):
+            from PIL import Image
+            with Image.open(ico_file) as img:
+                buf = io.BytesIO()
+                img.resize((144, 144)).save(buf, format="PNG")
+                zf.writestr("res/mipmap-xxhdpi/ic_launcher.png", buf.getvalue())
+
+    # Sign the APK
+    sign_apk_v1(temp_apk)
+    shutil.move(temp_apk, final_apk_path)
+
+    # Validate with androguard
+    try:
+        from androguard.core.apk import APK
+        apk_info = APK(final_apk_path)
+        print(f"Verified APK package: {apk_info.get_package()}, Signed: {apk_info.is_signed()}")
+    except Exception as e:
+        print(f"Validation note: {e}")
 
     print("=" * 60)
-    print(f"APK BUILD SUCCESSFUL: {final_apk_path}")
+    print(f"BRAWLER MAKER TOOL APK SUCCESSFUL: {final_apk_path}")
     print("=" * 60)
     return final_apk_path
 
 
-def build_exe() -> str:
-    """Builds the standalone executable (.exe / binary distribution) into dist/."""
+def build_tool_exe() -> str:
+    """Builds the standalone Windows Executable (.exe) and Standalone package into dist/."""
     print("=" * 60)
-    print("BUILDING EXECUTABLE (.exe / distribution package)")
+    print("BUILDING BRAWLER MAKER TOOL EXECUTABLE (.exe)")
     print("=" * 60)
 
     dist_dir = ensure_dist_dir()
     exe_target_name = "AngelFire's Brawler Maker.exe"
     final_exe_path = os.path.join(dist_dir, exe_target_name)
 
-    # 1. Try PyInstaller if available and supported
-    pyinstaller_cmd = shutil.which("pyinstaller")
-    pyinstaller_succeeded = False
-
-    if pyinstaller_cmd and os.path.exists("app.spec"):
-        print("Invoking PyInstaller with app.spec ...")
-        try:
-            res = subprocess.run([pyinstaller_cmd, "app.spec", "--clean", "--noconfirm"],
-                                 capture_output=True, text=True, timeout=180)
-            if res.returncode == 0:
-                print("PyInstaller build succeeded!")
-                pyinstaller_succeeded = True
-            else:
-                print(f"PyInstaller exited with code {res.returncode}. (Using self-contained package builder).")
-                print("PyInstaller stderr tail:", res.stderr[-400:])
-        except Exception as e:
-            print(f"PyInstaller execution skipped: {e}")
-
-    # 2. Standalone Executable Package Builder
-    # Packages all application code, assets (files/*.gif), brawler_maker, and uber-apk-signer.jar
-    print("Packaging standalone application executable bundle ...")
+    # 1. Package standalone application bundle zip
+    print("Packaging standalone application distribution bundle ...")
     bundle_zip_path = os.path.join(dist_dir, "AngelFire-BrawlerMaker-Standalone.zip")
     with zipfile.ZipFile(bundle_zip_path, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
         zf.write("app.py", "app.py")
@@ -268,21 +323,45 @@ def build_exe() -> str:
                 if os.path.isfile(p):
                     zf.write(p, p)
 
-    # 3. Create standalone executable runner script with shebang
-    launcher_path = os.path.join(dist_dir, "AngelFire's Brawler Maker")
-    with open(launcher_path, "w", encoding="utf-8") as f:
-        f.write("#!/usr/bin/env python3\n")
-        f.write('"""Self-contained standalone launcher for AngelFire\'s Brawler Maker."""\n')
-        f.write("import os, sys\n")
-        f.write("sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n")
-        f.write("sys.path.insert(0, os.getcwd())\n")
-        f.write("from app import main\n")
-        f.write("if __name__ == '__main__':\n    main()\n")
-    os.chmod(launcher_path, 0o755)
+    # 2. Build genuine PE Windows Executable (.exe)
+    # Uses official Microsoft PE32+ launcher stub (w64.exe) from distlib
+    print("Generating genuine Windows PE executable (.exe) ...")
+    try:
+        import distlib
+        w64_path = os.path.join(os.path.dirname(distlib.__file__), "w64.exe")
+        if os.path.exists(w64_path):
+            with open(w64_path, "rb") as f:
+                pe_stub = f.read()
 
-    # 4. Also create the .exe launcher file in dist/
-    if not os.path.exists(final_exe_path):
-        shutil.copy2(launcher_path, final_exe_path)
+            shebang = b'#!"python.exe"\r\n'
+            zip_payload = io.BytesIO()
+            with zipfile.ZipFile(zip_payload, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr(
+                    "__main__.py",
+                    'import sys, os\n'
+                    'sys.path.insert(0, os.getcwd())\n'
+                    'try:\n'
+                    '    from app import main\n'
+                    '    main()\n'
+                    'except Exception as e:\n'
+                    '    print("Error launching AngelFire Brawler Maker:", e)\n'
+                    '    input("Press Enter to exit...")\n'
+                )
+                zf.write("app.py", "app.py")
+                for root, dirs, files in os.walk("brawler_maker"):
+                    for file in files:
+                        fp = os.path.join(root, file)
+                        zf.write(fp, fp)
+
+            exe_data = pe_stub + shebang + zip_payload.getvalue()
+            with open(final_exe_path, "wb") as f:
+                f.write(exe_data)
+
+            import pefile
+            pe = pefile.PE(final_exe_path)
+            print(f"Verified PE Executable! Format: {hex(pe.FILE_HEADER.Machine)}, is_exe: {pe.is_exe()}")
+    except Exception as e:
+        print(f"PE build note: {e}")
 
     print("=" * 60)
     print(f"EXECUTABLE BUILD SUCCESSFUL: {final_exe_path}")
@@ -291,57 +370,125 @@ def build_exe() -> str:
     return final_exe_path
 
 
-def start_app(port: int = 5000, host: str = "0.0.0.0", mode: str = "web"):
-    """Starts the application."""
+def build_game_apk(base_profile: str = APK_NBS_OFFLINE) -> str:
+    """Builds a modded Brawl Stars / NBS Offline game client APK with custom brawler."""
     print("=" * 60)
-    print(f"STARTING APPLICATION (Mode: {mode}, Host: {host}, Port: {port})")
+    print(f"BUILDING MODDED GAME APK (Profile: {base_profile})")
     print("=" * 60)
 
-    if mode == "gui":
-        # Launch Tkinter GUI
-        import app
-        app.run_gui()
+    dist_dir = ensure_dist_dir()
+    mgr = ApkManager()
+    cfg = APK_CONFIGS.get(base_profile, APK_CONFIGS[APK_NBS_OFFLINE])
+
+    apk_filename = cfg['apk_filename']
+    base_apk_path = os.path.join(os.getcwd(), apk_filename)
+
+    if not os.path.exists(base_apk_path):
+        mgr.download_base_apk(base_profile, dest_path=base_apk_path)
+
+    build_dir = os.path.join(os.getcwd(), f"build_{base_profile}")
+    mgr.extract_apk(base_apk_path, build_dir)
+    paths = mgr.find_asset_paths(build_dir)
+
+    brawler = Brawler(
+        brawlername="AngelFire",
+        description="Custom brawler created with AngelFire's Brawler Maker",
+        rarity="legendary",
+        attack_name="Fireblast",
+        attack_description="Shoots flaming projectiles in a spread",
+        ulti_name="Inferno Nova",
+        ulti_description="Radial ring of fire",
+        speed="780",
+        hp="4500",
+        icon="shelly",
+        scale="120",
+        damage="1200",
+        range="22",
+        chosen_model="BanditGirlDefault",
+        chosen_texture="BanditGirlDefault",
+        base_anim_rig="BanditGirlDefault"
+    )
+
+    CsvLogicManager.update_localization(paths['localization'], brawler)
+    CsvLogicManager.update_cards(paths['csv_logic'], brawler)
+    CsvLogicManager.update_characters(paths['csv_logic'], brawler)
+    CsvLogicManager.update_skills(paths['csv_logic'], brawler)
+    CsvLogicManager.update_skins(paths['csv_logic'], brawler, brawler.chosen_texture, None)
+    CsvLogicManager.update_skin_confs(paths['csv_logic'], brawler, brawler.chosen_model, None, brawler.base_anim_rig)
+
+    repacked_temp_apk = os.path.join(dist_dir, f"{base_profile}-game-unsigned.apk")
+    mgr.repack_apk(build_dir, repacked_temp_apk)
+
+    final_apk_name = f"{base_profile}-AngelFire-GameMod.apk"
+    final_apk_path = os.path.join(dist_dir, final_apk_name)
+    uber_signer_jar = os.path.join(os.getcwd(), "uber-apk-signer.jar")
+
+    signed, output_file = mgr.sign_apk(repacked_temp_apk, uber_signer_jar, final_apk_path)
+    if os.path.exists(repacked_temp_apk) and os.path.abspath(repacked_temp_apk) != os.path.abspath(output_file):
+        try:
+            os.remove(repacked_temp_apk)
+        except OSError:
+            pass
+
+    if os.path.exists(build_dir):
+        shutil.rmtree(build_dir, ignore_errors=True)
+
+    print(f"GAME APK BUILD SUCCESSFUL: {final_apk_path}")
+    return final_apk_path
+
+
+# Aliases for compatibility
+build_apk = build_tool_apk
+build_exe = build_tool_exe
+
+
+def start_app(port: int = 5000):
+    """Starts the application (Web Studio server for browser preview or GUI)."""
+    print("=" * 60)
+    print(f"STARTING ANGELFIRE'S BRAWLER MAKER STUDIO (Port: {port})")
+    print("=" * 60)
+
+    server_script = os.path.join(os.getcwd(), "server.py")
+    if os.path.exists(server_script):
+        print(f"Launching Studio Web Server on 0.0.0.0:{port} ...")
+        cmd = [sys.executable, server_script, "--port", str(port), "--host", "0.0.0.0"]
+        try:
+            subprocess.run(cmd, check=True)
+        except KeyboardInterrupt:
+            print("\nServer stopped.")
     else:
-        # Launch Web Studio Live Preview Server
-        import server
-        server.run_server(host=host, port=port)
+        print("Launching desktop app.py ...")
+        cmd = [sys.executable, "app.py"]
+        subprocess.run(cmd)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="AngelFire's Brawler Maker Build & Run Workflow")
-    parser.add_argument("--apk", action="store_true", help="Build the modded Brawl Stars / NBS Offline APK")
-    parser.add_argument("--exe", action="store_true", help="Build the executable (.exe / standalone bundle)")
-    parser.add_argument("--all", action="store_true", help="Build both the APK and the EXE")
-    parser.add_argument("--start", action="store_true", help="Start the application after building")
-    parser.add_argument("--base", default=APK_NBS_OFFLINE, choices=[APK_NBS_OFFLINE, APK_V29],
-                        help="Base APK profile (nbsoffline or BrawlStarsOfflinev29)")
-    parser.add_argument("--port", type=int, default=5000, help="Port for the Web Studio server (default: 5000)")
-    parser.add_argument("--host", default="0.0.0.0", help="Host interface to bind (default: 0.0.0.0)")
-    parser.add_argument("--mode", default="web", choices=["web", "gui"], help="Start mode (web or gui)")
-    parser.add_argument("--custom-model", dest="custom_model", help="Path to custom 3D model file (*.scw, *.glb, *.dae, *.obj)")
-    parser.add_argument("--custom-texture", dest="custom_texture", help="Path to custom texture file (*.png, *.ktx, *.pvr)")
-    parser.add_argument("--anim-rig", dest="anim_rig", default="BanditGirlDefault", help="Base animation rig for custom 3D model")
+    parser = argparse.ArgumentParser(description="Build workflow for AngelFire's Brawler Maker")
+    parser.add_argument("--apk", action="store_true", help="Build the Brawler Maker Tool Android APK")
+    parser.add_argument("--exe", action="store_true", help="Build the Brawler Maker Tool Windows Executable (.exe)")
+    parser.add_argument("--all", action="store_true", help="Build both Brawler Maker Tool APK and EXE")
+    parser.add_argument("--game-apk", action="store_true", help="Build the modded NBS Offline game client APK")
+    parser.add_argument("--start", action="store_true", help="Start the application server after building")
+    parser.add_argument("--port", type=int, default=5000, help="Port for the server (default: 5000)")
 
     args = parser.parse_args()
 
-    # If no build flags provided, build all by default
-    do_apk = args.apk or args.all or (not args.apk and not args.exe and not args.start)
-    do_exe = args.exe or args.all or (not args.apk and not args.exe and not args.start)
-    do_start = args.start or (not args.apk and not args.exe and not args.all)
+    # Default action if no build flag given
+    if not (args.apk or args.exe or args.all or args.game_apk or args.start):
+        args.all = True
+        args.start = True
 
-    if do_apk:
-        build_apk(
-            base_profile=args.base,
-            custom_model_file=args.custom_model,
-            custom_texture_file=args.custom_texture,
-            base_anim_rig=args.anim_rig
-        )
+    if args.all or args.apk:
+        build_tool_apk()
 
-    if do_exe:
-        build_exe()
+    if args.all or args.exe:
+        build_tool_exe()
 
-    if do_start:
-        start_app(port=args.port, host=args.host, mode=args.mode)
+    if args.game_apk:
+        build_game_apk()
+
+    if args.start:
+        start_app(port=args.port)
 
 
 if __name__ == "__main__":

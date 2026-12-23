@@ -1,17 +1,30 @@
 # -*- mode: python ; coding: utf-8 -*-
-
+import os
+import sys
 
 block_cipher = None
 
+# Collect datas safely without using glob wildcards in tuple paths
+datas = [
+    ('uber-apk-signer.jar', '.'),
+]
+
+if os.path.exists('files'):
+    for f in os.listdir('files'):
+        fp = os.path.join('files', f)
+        if os.path.isfile(fp):
+            datas.append((fp, 'files'))
+            datas.append((fp, '.'))
+
+icon_file = 'brawlmaker.ico'
+if not os.path.exists(icon_file) and os.path.exists(os.path.join('files', 'brawlmaker.ico')):
+    icon_file = os.path.join('files', 'brawlmaker.ico')
 
 a = Analysis(
     ['app.py'],
     pathex=[],
     binaries=[],
-    datas=[
-    ( 'uber-apk-signer.jar', '.' ),
-    ('files/*.gif', '.' ),
-],
+    datas=datas,
     hiddenimports=[
         'brawler_maker',
         'brawler_maker.config',
@@ -20,6 +33,10 @@ a = Analysis(
         'brawler_maker.asset_manager',
         'brawler_maker.csv_logic_manager',
         'brawler_maker.webhook',
+        'PIL',
+        'PIL._tkinter_finder',
+        'pandas',
+        'requests',
     ],
     hookspath=[],
     hooksconfig={},
@@ -51,6 +68,6 @@ exe = EXE(
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
-    icon=('brawlmaker.ico'),
+    icon=icon_file,
     entitlements_file=None,
 )

@@ -35,7 +35,13 @@ def is_windows() -> bool:
 def my_path(path_name: str) -> str:
     """Return the appropriate path for data files based on execution context."""
     if getattr(sys, 'frozen', False):
-        return os.path.join(sys._MEIPASS, path_name)
+        p1 = os.path.join(sys._MEIPASS, path_name)
+        if os.path.exists(p1):
+            return p1
+        p2 = os.path.join(sys._MEIPASS, "files", path_name)
+        if os.path.exists(p2):
+            return p2
+        return p1
 
     base_dir = os.path.dirname(os.path.abspath(__file__))
     candidates = [

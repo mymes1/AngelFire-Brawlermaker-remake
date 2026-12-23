@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AngelFire's Brawler Maker</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <div class="logo-box">
+                <span class="logo-badge">🔥</span>
+                <div class="logo-text">
+                    <h1>ANGELFIRE'S</h1>
+                    <h2>BRAWLER MAKER</h2>
+                </div>
+            </div>
+            <div class="header-status">
+                <span class="pulse-dot"></span>
+                <span>Mobile Edition</span>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <!-- Step 1: Brawler Identity -->
+            <section class="card">
+                <div class="card-header">
+                    <span class="step-num">1</span>
+                    <h3>Brawler Identity</h3>
+                </div>
+                <div class="form-group">
+                    <label for="brawlerName">Brawler Name</label>
+                    <input type="text" id="brawlerName" value="AngelFire" placeholder="e.g., Pyro">
+                </div>
+                <div class="form-group">
+                    <label for="brawlerDesc">Description</label>
+                    <textarea id="brawlerDesc" rows="2" placeholder="Custom brawler description">Custom legendary brawler wielding fire blasts and destructive supers.</textarea>
+                </div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="rarity">Rarity</label>
+                        <select id="rarity">
+                            <option value="common">Common (Trophy Road)</option>
+                            <option value="rare">Rare</option>
+                            <option value="super_rare">Super Rare</option>
+                            <option value="epic">Epic</option>
+                            <option value="mythic">Mythic</option>
+                            <option value="legendary" selected>Legendary</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="icon">Icon / Portrait</label>
+                        <select id="icon">
+                            <option value="shelly" selected>Shelly</option>
+                            <option value="colt">Colt</option>
+                            <option value="bull">Bull</option>
+                            <option value="brock">Brock</option>
+                            <option value="el_primo">El Primo</option>
+                            <option value="barley">Barley</option>
+                            <option value="poco">Poco</option>
+                            <option value="spike">Spike</option>
+                            <option value="crow">Crow</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Step 2: Stats & Combat -->
+            <section class="card">
+                <div class="card-header">
+                    <span class="step-num">2</span>
+                    <h3>Stats & Combat</h3>
+                </div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="speed">Speed (Default: 720-780)</label>
+                        <input type="number" id="speed" value="780">
+                    </div>
+                    <div class="form-group">
+                        <label for="hp">Health Points (HP)</label>
+                        <input type="number" id="hp" value="4800">
+                    </div>
+                    <div class="form-group">
+                        <label for="damage">Attack Damage</label>
+                        <input type="number" id="damage" value="1250">
+                    </div>
+                    <div class="form-group">
+                        <label for="range">Attack Range</label>
+                        <input type="number" id="range" value="22">
+                    </div>
+                </div>
+            </section>
+
+            <!-- Step 3: Custom 3D Model & Textures -->
+            <section class="card">
+                <div class="card-header">
+                    <span class="step-num">3</span>
+                    <h3>Custom 3D Model & Textures</h3>
+                </div>
+                <div class="form-group">
+                    <label for="modelFile">Upload 3D Model (.glb, .scw, .dae, .obj)</label>
+                    <input type="file" id="modelFile" accept=".glb,.scw,.dae,.obj">
+                    <small class="hint">Leave empty to use base game model</small>
+                </div>
+                <div class="form-group">
+                    <label for="animRig">Animation Rig</label>
+                    <select id="animRig">
+                        <option value="BanditGirlDefault" selected>Shelly Rig (BanditGirlDefault)</option>
+                        <option value="BullDudeDefault">Bull Rig (BullDudeDefault)</option>
+                        <option value="ColtDefault">Colt Rig (GunslingerDefault)</option>
+                        <option value="ElPrimoDefault">El Primo Rig (LuchadorDefault)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="textureFile">Upload Custom Texture (.png, .pvr, .ktx)</label>
+                    <input type="file" id="textureFile" accept=".png,.pvr,.ktx">
+                </div>
+            </section>
+
+            <!-- Step 4: Base Game Client -->
+            <section class="card">
+                <div class="card-header">
+                    <span class="step-num">4</span>
+                    <h3>Target Game Client</h3>
+                </div>
+                <div class="radio-group">
+                    <label class="radio-card active">
+                        <input type="radio" name="baseClient" value="nbsoffline" checked>
+                        <div class="radio-info">
+                            <strong>NBS Offline Client</strong>
+                            <span>dl.natesworks.com/nbsoffline.apk (Latest offline mod)</span>
+                        </div>
+                    </label>
+                    <label class="radio-card">
+                        <input type="radio" name="baseClient" value="BrawlStarsOfflinev29">
+                        <div class="radio-info">
+                            <strong>Brawl Stars Offline v29</strong>
+                            <span>Classic v29 offline client</span>
+                        </div>
+                    </label>
+                </div>
+            </section>
+
+            <!-- Actions -->
+            <div class="action-buttons">
+                <button class="btn btn-primary" id="btnExportMod">
+                    <span>⚡ EXPORT BRAWLER MOD</span>
+                </button>
+                <button class="btn btn-secondary" id="btnExportCsv">
+                    <span>📄 EXPORT SUPERCELL CSVS</span>
+                </button>
+                <a href="https://dl.natesworks.com/nbsoffline.apk" class="btn btn-outline" target="_blank">
+                    <span>🌐 DOWNLOAD BASE NBS OFFLINE APK</span>
+                </a>
+            </div>
+
+            <!-- Output Message -->
+            <div id="outputMessage" class="output-box" style="display: none;"></div>
+        </main>
+
+        <footer class="app-footer">
+            <p>AngelFire's Brawler Maker &bull; Android Mobile Edition</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

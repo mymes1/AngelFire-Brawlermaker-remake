@@ -28,9 +28,14 @@ Requirements :
 - Java (optional, for automatic APK signing via uber-apk-signer)
 
 **Text Installation Tutorial for windows :**
-- download exe from lastest release (https://github.com/AngelFireLA/AngelFire-Brawlermaker/releases/latest)
-- launch the .exe
+- download `AngelFire's Brawler Maker.exe` from latest release (or `AngelFire-BrawlerMaker-Standalone.zip`)
+- launch the `.exe`
 - enjoy
+
+**Text Tutorial for Android :**
+- download `AngelFire's Brawler Maker.apk` from latest release
+- install the APK on your Android phone or tablet
+- launch AngelFire's Brawler Maker on mobile and customize your brawlers
 
 **Running from Source / Developer Mode :**
 ```bash
@@ -47,32 +52,35 @@ python3 app.py --test
 ```
 
 
-**Build Workflow (APK & EXE) :**
-The project includes an automated build workflow script (`build_workflow.py`) and a GitHub Actions workflow (`.github/workflows/build.yml`) to build both the modded APK and the standalone executable:
+**Build Workflow (Tool APK & Windows EXE) :**
+The project includes an automated build workflow script (`build_workflow.py`) and a GitHub Actions workflow (`.github/workflows/build.yml`) to build both the Brawler Maker Tool Android APK and the Windows executable:
 
 ```bash
-# Build both the APK and the EXE:
+# Build both the Brawler Maker Tool APK and the Windows EXE:
 python3 build_workflow.py --all
 
-# Build only the APK (supports --base nbsoffline or --base BrawlStarsOfflinev29):
-python3 build_workflow.py --apk --base nbsoffline
+# Build only the Brawler Maker Tool Android APK:
+python3 build_workflow.py --apk
 
-# Build the executable / standalone package into dist/:
+# Build only the Windows Executable (.exe) into dist/:
 python3 build_workflow.py --exe
+
+# Optional: Build a modded Brawl Stars / NBS Offline game client APK:
+python3 build_workflow.py --game-apk
 
 # Build both and immediately start the application:
 python3 build_workflow.py --all --start
 
-# Start the Web Studio interface (Live Browser Preview):
+# Start the Web Studio interface (Live Browser Preview on 0.0.0.0:5000):
 python3 build_workflow.py --start --port 5000
 ```
 
 Built artifacts are output to the `dist/` directory:
-- `dist/nbsoffline-AngelFire's BrawlerMaker.apk`
-- `dist/AngelFire's Brawler Maker.exe`
-- `dist/AngelFire-BrawlerMaker-Standalone.zip`
+- `dist/AngelFire's Brawler Maker.apk` (Android Brawler Maker Tool application)
+- `dist/AngelFire's Brawler Maker.exe` (Windows Executable for Brawler Maker)
+- `dist/AngelFire-BrawlerMaker-Standalone.zip` (Portable release bundle)
 
-In GitHub Actions, pushing to `main` or triggering `workflow_dispatch` automatically runs the multi-platform CI matrix: building the Windows `.exe` on `windows-latest` and building the signed `.apk` on `ubuntu-latest`, uploading the compiled binaries as downloadable artifacts.
+In GitHub Actions, pushing to `main` or triggering `workflow_dispatch` automatically runs the multi-platform CI matrix: building the Windows `.exe` via PyInstaller on `windows-latest` and building the Android `.apk` on `ubuntu-latest`, uploading the compiled binaries as downloadable artifacts.
 
 **Custom 3D Model Guide :**
 1. When configuring your brawler's appearance, click the **Model** dropdown.

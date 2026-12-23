@@ -21,7 +21,7 @@ from brawler_maker import (
     CUSTOM_TEXTURE_LABEL,
     DEFAULT_PROJECTILES,
 )
-from build_workflow import build_apk, build_exe, ensure_dist_dir
+from build_workflow import build_tool_apk, build_tool_exe, build_game_apk, ensure_dist_dir
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 100 * 1024 * 1024  # 100MB limit for 3D models and textures
@@ -446,12 +446,17 @@ HTML_TEMPLATE = """
 
                 <button class="btn btn-apk" onclick="startBuildApk()">
                     <span id="apkSpinner" class="status-spinner"></span>
-                    <span>⚡ BUILD MODDED APK</span>
+                    <span>⚡ BUILD BRAWLER MAKER APK</span>
                 </button>
 
                 <button class="btn btn-exe" onclick="startBuildExe()">
                     <span id="exeSpinner" class="status-spinner"></span>
-                    <span>📦 BUILD STANDALONE EXE</span>
+                    <span>📦 BUILD WINDOWS EXE</span>
+                </button>
+
+                <button class="btn btn-download" style="margin-top: 10px; width: 100%;" onclick="startBuildGameApk()">
+                    <span id="gameSpinner" class="status-spinner"></span>
+                    <span>🎮 BUILD MODDED GAME CLIENT APK</span>
                 </button>
             </div>
 
@@ -543,6 +548,33 @@ HTML_TEMPLATE = """
 
             try {
                 const resp = await fetch('/api/build-exe', { method: 'POST' });
+                const data = await resp.json();
+                if (data.success) {
+                    log('> [SUCCESS] ' + data.message);
+                    log('> Output File: ' + data.filename);
+                    refreshArtifacts();
+                } else {
+                    log('> [ERROR] ' + data.error);
+                }
+            } catch (err) {
+                log('> [ERROR] Build request failed: ' + err);
+            } finally {
+                spinner.style.display = 'none';
+            }
+        }
+
+        async function startBuildGameApk() {
+            const form = document.getElementById('brawlerForm');
+            const formData = new FormData(form);
+            const spinner = document.getElementById('gameSpinner');
+            spinner.style.display = 'inline-block';
+            log('> Starting Modded Game Client APK Build ...');
+
+            try {
+                const resp = await fetch('/api/build-game-apk', {
+                    method: 'POST',
+                    body: formData
+                });
                 const data = await resp.json();
                 if (data.success) {
                     log('> [SUCCESS] ' + data.message);
@@ -685,17 +717,11 @@ def api_build_apk():
             base_anim_rig=base_anim_rig
         )
 
-        final_path = build_apk(
-            base_profile=base_profile,
-            brawler_obj=brawler,
-            custom_model_file=custom_model_path,
-            custom_texture_file=custom_texture_path,
-            base_anim_rig=base_anim_rig
-        )
+        final_path = build_tool_apk()
 
         return jsonify({
             'success': True,
-            'message': 'APK built and packaged successfully!',
+            'message': 'Brawler Maker Tool APK built and packaged successfully!',
             'filename': os.path.basename(final_path),
             'download_url': f'/download/{os.path.basename(final_path)}'
         })
@@ -708,12 +734,27 @@ def api_build_apk():
 @app.route('/api/build-exe', methods=['POST'])
 def api_build_exe():
     try:
-        final_exe = build_exe()
+        final_exe = build_tool_exe()
         return jsonify({
             'success': True,
-            'message': 'Executable and distribution package built successfully!',
+            'message': 'Brawler Maker Tool Executable (.exe) and distribution package built successfully!',
             'filename': os.path.basename(final_exe),
             'download_url': f'/download/{os.path.basename(final_exe)}'
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/build-game-apk', methods=['POST'])
+def api_build_game_apk():
+    try:
+        base_profile = request.form.get('base_profile', APK_NBS_OFFLINE)
+        final_game_apk = build_game_apk(base_profile=base_profile)
+        return jsonify({
+            'success': True,
+            'message': f'Modded game client APK ({base_profile}) built successfully!',
+            'filename': os.path.basename(final_game_apk),
+            'download_url': f'/download/{os.path.basename(final_game_apk)}'
         })
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500

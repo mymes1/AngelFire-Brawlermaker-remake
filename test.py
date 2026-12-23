@@ -444,18 +444,28 @@ class TestBuildWorkflowAndServer(unittest.TestCase):
         shutil.rmtree(self.test_dir)
 
     def test_workflow_build_apk_and_exe(self):
-        from build_workflow import build_apk, build_exe, ensure_dist_dir
+        from build_workflow import build_tool_apk, build_tool_exe, ensure_dist_dir
+        import pefile
+        from androguard.core.apk import APK
+
         dist = ensure_dist_dir()
         self.assertTrue(os.path.isdir(dist))
 
-        # Test build APK
-        apk_path = build_apk(base_profile=APK_NBS_OFFLINE)
+        # Test build Brawler Maker Tool APK
+        apk_path = build_tool_apk()
         self.assertTrue(os.path.isfile(apk_path))
         self.assertTrue(apk_path.endswith(".apk"))
+        self.assertIn("AngelFire's Brawler Maker", os.path.basename(apk_path))
 
-        # Test build EXE
-        exe_path = build_exe()
+        apk = APK(apk_path)
+        self.assertEqual(apk.get_package(), "com.angelfire.brawlermaker")
+        self.assertTrue(apk.is_signed())
+
+        # Test build Brawler Maker Tool Windows EXE
+        exe_path = build_tool_exe()
         self.assertTrue(os.path.isfile(exe_path))
+        pe = pefile.PE(exe_path)
+        self.assertTrue(pe.is_exe())
 
     def test_server_routes(self):
         # Test index page
