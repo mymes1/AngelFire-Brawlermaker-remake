@@ -98,6 +98,8 @@ def inspect_apk(apk_path: str, out_dir: str) -> dict:
                 try:
                     data = zf.read(name)
                     info["package_info"] = parse_manifest_strings(data)
+                    with open(os.path.join(out_dir, "AndroidManifest.xml"), "wb") as f:
+                        f.write(data)
                 except Exception as e:
                     info["package_info"]["error"] = str(e)
 
@@ -110,6 +112,15 @@ def inspect_apk(apk_path: str, out_dir: str) -> dict:
                         f.write(data)
                 except Exception as e:
                     info["fingerprint"] = {"error": str(e)}
+
+            # Luna mods and manifests
+            if "assets/luna/mods" in name:
+                rel = name[len("assets/luna/mods/"):]
+                dest = os.path.join(out_dir, "luna_mods", rel)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                if not name.endswith("/"):
+                    with open(dest, "wb") as f:
+                        f.write(zf.read(name))
 
             # Scripts and config
             if (name.startswith("assets/") and (name.endswith(".js") or name.endswith(".json") or "config" in name)) or name.endswith(".js"):

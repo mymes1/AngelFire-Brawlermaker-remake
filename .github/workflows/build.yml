@@ -36,6 +36,15 @@ jobs:
           path: extracted_nbsoffline/
           if-no-files-found: error
 
+      - name: Commit Extracted Data to Branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -B nbsoffline-extracted
+          git add -f extracted_nbsoffline/
+          git commit -m "Add extracted NBS Offline CSVs and metadata" || echo "Nothing to commit"
+          git push -f origin nbsoffline-extracted
+
       - name: Post Inspection Report to Commit Comment
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
