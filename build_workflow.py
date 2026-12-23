@@ -144,9 +144,31 @@ def find_aapt2() -> Optional[str]:
         "/usr/local/lib/node_modules/aaptjs3/bin/x64/linux/aapt2",
         "/usr/local/lib/node_modules/bare-apk/prebuilds/linux-x64/aapt2",
     ]
+    # Check npm global root dynamically
+    try:
+        npm_root = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True, timeout=5).stdout.strip()
+        if npm_root:
+            candidates.append(os.path.join(npm_root, "aaptjs3", "bin", "x64", "linux", "aapt2"))
+            candidates.append(os.path.join(npm_root, "bare-apk", "prebuilds", "linux-x64", "aapt2"))
+    except Exception:
+        pass
+
+    # Check Android SDK build tools
+    for env_var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"]:
+        sdk = os.environ.get(env_var)
+        if sdk and os.path.isdir(sdk):
+            build_tools = os.path.join(sdk, "build-tools")
+            if os.path.isdir(build_tools):
+                for version_dir in sorted(os.listdir(build_tools), reverse=True):
+                    for exe_name in ["aapt2", "aapt2.exe"]:
+                        candidates.append(os.path.join(build_tools, version_dir, exe_name))
+
     for c in candidates:
         if c and os.path.exists(c):
-            os.chmod(c, 0o755)
+            try:
+                os.chmod(c, 0o755)
+            except Exception:
+                pass
             return c
     return None
 
@@ -157,9 +179,21 @@ def find_android_jar() -> Optional[str]:
         os.environ.get("ANDROID_JAR"),
         "/usr/local/lib/node_modules/@drxiaozhi/minapk/tools/android.jar",
     ]
-    if os.environ.get("ANDROID_HOME"):
-        p = os.path.join(os.environ["ANDROID_HOME"], "platforms", "android-34", "android.jar")
-        candidates.append(p)
+    try:
+        npm_root = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True, timeout=5).stdout.strip()
+        if npm_root:
+            candidates.append(os.path.join(npm_root, "@drxiaozhi", "minapk", "tools", "android.jar"))
+    except Exception:
+        pass
+
+    for env_var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"]:
+        sdk = os.environ.get(env_var)
+        if sdk and os.path.isdir(sdk):
+            platforms = os.path.join(sdk, "platforms")
+            if os.path.isdir(platforms):
+                for plat_dir in sorted(os.listdir(platforms), reverse=True):
+                    candidates.append(os.path.join(platforms, plat_dir, "android.jar"))
+
     for c in candidates:
         if c and os.path.exists(c):
             return c

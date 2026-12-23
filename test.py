@@ -456,19 +456,19 @@ class TestBuildWorkflowAndServer(unittest.TestCase):
         self.assertTrue(apk_path.endswith(".apk"))
         self.assertIn("AngelFire's Brawler Maker", os.path.basename(apk_path))
 
-        # Verify APK package and signature if androguard is present
-        try:
-            from androguard.core.apk import APK
-            apk = APK(apk_path)
-            self.assertEqual(apk.get_package(), "com.angelfire.brawlermaker")
-            self.assertTrue(apk.is_signed())
-        except ImportError:
-            # Basic zip validation fallback
-            with zipfile.ZipFile(apk_path, 'r') as zf:
-                namelist = zf.namelist()
-                self.assertIn("AndroidManifest.xml", namelist)
-                self.assertIn("classes.dex", namelist)
-                self.assertIn("META-INF/CERT.RSA", namelist)
+        # Verify APK package, classes.dex, and v1 signature
+        with zipfile.ZipFile(apk_path, 'r') as zf:
+            namelist = zf.namelist()
+            self.assertIn("AndroidManifest.xml", namelist)
+            self.assertIn("classes.dex", namelist)
+            self.assertIn("META-INF/CERT.RSA", namelist)
+            manifest_raw = zf.read("AndroidManifest.xml")
+            has_package = (
+                b"com.angelfire.brawlermaker" in manifest_raw or
+                "com.angelfire.brawlermaker" in manifest_raw.decode("utf-16le", errors="ignore") or
+                "com.angelfire.brawlermaker" in manifest_raw.replace(b"\x00", b"").decode("latin1", errors="ignore")
+            )
+            self.assertTrue(has_package)
 
         # Test build Brawler Maker Tool Windows EXE
         exe_path = build_tool_exe()

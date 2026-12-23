@@ -6,4 +6,4 @@ pyinstaller>=6.0.0
 distlib>=0.3.8
 pefile>=2023.2.7
 cryptography>=41.0.0
-androguard>=4.0.0
+
