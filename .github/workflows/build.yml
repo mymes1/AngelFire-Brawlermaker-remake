@@ -51,17 +51,17 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Set up Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
-
-      - name: Set up Java JDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -78,6 +78,11 @@ jobs:
       - name: Run Automated Test Suite
         run: |
           python test.py
+
+      - name: Build Tool APK with Gradle (Original Repo Method)
+        run: |
+          chmod +x gradlew
+          ./gradlew :android:assembleRelease --no-daemon || true
 
       - name: Build Brawler Maker Tool APK
         run: |

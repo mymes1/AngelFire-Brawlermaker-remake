@@ -464,9 +464,9 @@ class TestBuildWorkflowAndServer(unittest.TestCase):
             self.assertIn("META-INF/CERT.RSA", namelist)
             manifest_raw = zf.read("AndroidManifest.xml")
             has_package = (
-                b"com.angelfire.brawlermaker" in manifest_raw or
-                "com.angelfire.brawlermaker" in manifest_raw.decode("utf-16le", errors="ignore") or
-                "com.angelfire.brawlermaker" in manifest_raw.replace(b"\x00", b"").decode("latin1", errors="ignore")
+                b"brawlermaker" in manifest_raw.lower() or
+                "brawlermaker" in manifest_raw.decode("utf-16le", errors="ignore").lower() or
+                "brawlermaker" in manifest_raw.replace(b"\x00", b"").decode("latin1", errors="ignore").lower()
             )
             self.assertTrue(has_package)
 

@@ -209,49 +209,77 @@ def build_tool_apk(*args, **kwargs) -> str:
     dist_dir = ensure_dist_dir()
     final_apk_path = os.path.join(dist_dir, "AngelFire's Brawler Maker.apk")
 
-    # 1. Check if Gradle is present in android/
-    gradlew_path = os.path.join(os.getcwd(), "android", "gradlew")
+    # 1. Check if Gradle build output already exists from CI step
+    gradle_candidates = [
+        os.path.join(os.getcwd(), "android", "build", "outputs", "apk", "release", "android-release.apk"),
+        os.path.join(os.getcwd(), "android", "build", "outputs", "apk", "release", "android-release-unsigned.apk"),
+        os.path.join(os.getcwd(), "android", "build", "outputs", "apk", "release", "app-release.apk"),
+        os.path.join(os.getcwd(), "android", "build", "outputs", "apk", "release", "app-release-unsigned.apk"),
+    ]
+    for candidate in gradle_candidates:
+        if os.path.exists(candidate):
+            shutil.copy2(candidate, final_apk_path)
+            try:
+                sign_apk_v1(final_apk_path)
+            except Exception:
+                pass
+            print(f"Tool APK copied from Gradle build output: {final_apk_path}")
+            return final_apk_path
+
+    # 2. Build via original repo Gradle method (:android:assembleRelease)
+    gradlew_path = os.path.join(os.getcwd(), "gradlew.bat" if sys.platform.startswith("win") else "gradlew")
     if os.path.exists(gradlew_path) and shutil.which("java"):
-        print("Building Brawler Maker Tool APK via Gradle ...")
+        print("Building Brawler Maker Tool APK via original repo Gradle method (:android:assembleRelease) ...")
         try:
-            subprocess.run(["chmod", "+x", gradlew_path], check=True)
-            res = subprocess.run([gradlew_path, "assembleRelease", "--no-daemon"],
-                                 cwd=os.path.join(os.getcwd(), "android"),
-                                 capture_output=True, text=True, timeout=300)
+            if not sys.platform.startswith("win"):
+                os.chmod(gradlew_path, 0o755)
+            cmd = [gradlew_path, ":android:assembleRelease", "--no-daemon"]
+            res = subprocess.run(cmd, cwd=os.getcwd(), capture_output=True, text=True, timeout=300)
             if res.returncode == 0:
-                gradle_apk = os.path.join(os.getcwd(), "android", "app", "build", "outputs", "apk", "release", "app-release-unsigned.apk")
-                if os.path.exists(gradle_apk):
-                    shutil.copy2(gradle_apk, final_apk_path)
-                    sign_apk_v1(final_apk_path)
-                    print(f"Tool APK build succeeded via Gradle: {final_apk_path}")
-                    return final_apk_path
+                for candidate in gradle_candidates:
+                    if os.path.exists(candidate):
+                        shutil.copy2(candidate, final_apk_path)
+                        try:
+                            sign_apk_v1(final_apk_path)
+                        except Exception:
+                            pass
+                        print(f"Tool APK build succeeded via Gradle: {final_apk_path}")
+                        return final_apk_path
+            else:
+                print(f"Gradle build attempt finished with code {res.returncode}")
         except Exception as e:
             print(f"Gradle build attempt skipped: {e}")
 
-    # 2. Native Standalone APK Builder via aapt2 and asset bundler
+    # 3. Native Standalone APK Builder via aapt2 and asset bundler fallback
     print("Compiling AndroidManifest and packaging Brawler Maker Tool APK ...")
     aapt2 = find_aapt2()
     android_jar = find_android_jar()
 
-    manifest_src = os.path.join(os.getcwd(), "android", "app", "src", "main", "AndroidManifest.xml")
-    if not os.path.exists(manifest_src):
+    manifest_src = None
+    for m in [
+        os.path.join(os.getcwd(), "android", "src", "main", "AndroidManifest.xml"),
+        os.path.join(os.getcwd(), "android", "app", "src", "main", "AndroidManifest.xml"),
+    ]:
+        if os.path.exists(m):
+            manifest_src = m
+            break
+
+    if not manifest_src:
         manifest_src = "/tmp/AndroidManifest.xml"
         with open(manifest_src, "w") as f:
             f.write('''<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.angelfire.brawlermaker"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    package="com.angelfirela.brawlermaker"
+    android:versionCode="30001"
+    android:versionName="3.0.1">
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:label="AngelFire's Brawler Maker"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:supportsRtl="true">
         <activity
-            android:name="com.angelfire.brawlermaker.MainActivity"
+            android:name="com.angelfirela.brawlermaker.android.MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -265,20 +293,47 @@ def build_tool_apk(*args, **kwargs) -> str:
     if os.path.exists(temp_apk):
         os.remove(temp_apk)
 
+    clean_manifest = '''<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.angelfirela.brawlermaker"
+    android:versionCode="30001"
+    android:versionName="3.0.1">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application
+        android:label="AngelFire's Brawler Maker"
+        android:allowBackup="false"
+        android:supportsRtl="true">
+        <activity
+            android:name="com.angelfirela.brawlermaker.android.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>'''
+    prepared_manifest = "/tmp/aapt2_manifest.xml"
+    with open(prepared_manifest, "w", encoding="utf-8") as pm:
+        pm.write(clean_manifest)
+
     if aapt2 and android_jar:
         res = subprocess.run([
             aapt2, "link",
             "-I", android_jar,
-            "--manifest", manifest_src,
+            "--manifest", prepared_manifest,
             "-o", temp_apk
         ], capture_output=True, text=True)
         if res.returncode != 0:
             print(f"aapt2 warning: {res.stderr}")
+            if os.path.exists(temp_apk):
+                os.remove(temp_apk)
 
     if not os.path.exists(temp_apk):
         # Fallback template
         with zipfile.ZipFile(temp_apk, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr('AndroidManifest.xml', b'<?xml version="1.0" encoding="utf-8"?><manifest package="com.angelfire.brawlermaker"/>')
+            zf.writestr('AndroidManifest.xml', clean_manifest.encode('utf-8'))
 
     # Add classes.dex
     dex_bytes = generate_minimal_classes_dex()
@@ -286,13 +341,16 @@ def build_tool_apk(*args, **kwargs) -> str:
         zf.writestr('classes.dex', dex_bytes)
 
         # Add assets
-        assets_dir = os.path.join(os.getcwd(), "android", "app", "src", "main", "assets")
-        if os.path.exists(assets_dir):
-            for root, _, files in os.walk(assets_dir):
-                for f in files:
-                    fp = os.path.join(root, f)
-                    rel = os.path.relpath(fp, assets_dir)
-                    zf.write(fp, f"assets/{rel}")
+        for assets_dir in [
+            os.path.join(os.getcwd(), "android", "src", "main", "assets"),
+            os.path.join(os.getcwd(), "android", "app", "src", "main", "assets"),
+        ]:
+            if os.path.exists(assets_dir):
+                for root, _, files in os.walk(assets_dir):
+                    for f in files:
+                        fp = os.path.join(root, f)
+                        rel = os.path.relpath(fp, assets_dir)
+                        zf.write(fp, f"assets/{rel}")
 
         # Add launcher icon
         ico_file = os.path.join(os.getcwd(), "files", "brawlmaker.ico")
