@@ -1,9 +1,9 @@
 pandas>=2.0.0
 requests>=2.28.0
 Pillow>=9.0.0
-mega.py>=1.0.8
 flask>=3.0.0
 pyinstaller>=6.0.0
 distlib>=0.3.8
 pefile>=2023.2.7
 cryptography>=41.0.0
+androguard>=4.0.0

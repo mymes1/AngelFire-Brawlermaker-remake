@@ -25,14 +25,15 @@ jobs:
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller distlib pefile
+          python -m pip install -r requirements.txt pyinstaller distlib pefile
+          python -m pip uninstall -y pathlib
 
       - name: Build Executable with PyInstaller
         run: |
           python -m PyInstaller app.spec --clean --noconfirm
 
-      - name: Fallback to Portable Bundle if needed
-        if: failure()
+      - name: Ensure Executable Exists
+        if: always()
         run: |
           python build_workflow.py --exe
 
@@ -70,8 +71,9 @@ jobs:
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install -r requirements.txt
           npm install -g aaptjs3 @drxiaozhi/minapk
+          python -m pip uninstall -y pathlib || true
 
       - name: Run Automated Test Suite
         run: |
