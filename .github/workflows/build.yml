@@ -33,9 +33,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          curl -ILv "https://dl.natesworks.com/nbsoffline.apk" > /tmp/curl_info.txt 2>&1 || true
-          curl -k -ILv "https://dl.natesworks.com/nbsoffline.apk" >> /tmp/curl_info.txt 2>&1 || true
-          python inspect_nbsoffline.py > /tmp/py_info.txt 2>&1 || true
+          curl -ILv -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -H "Referer: https://brawlmods.natesworks.com/" "https://dl.natesworks.com/nbsoffline.apk" > /tmp/curl_info.txt 2>&1 || true
+          curl -s -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" -H "Referer: https://brawlmods.natesworks.com/" "https://dl.natesworks.com/nbsoffline.apk" -o /tmp/resp.html || true
           
           # Prepare report for commit comment
           echo "### NBS Offline Inspection Logs" > /tmp/full_comment.md
@@ -43,15 +42,9 @@ jobs:
           echo '```' >> /tmp/full_comment.md
           cat /tmp/curl_info.txt | head -n 40 >> /tmp/full_comment.md
           echo '```' >> /tmp/full_comment.md
-          echo "#### Python Output" >> /tmp/full_comment.md
-          echo '```' >> /tmp/full_comment.md
-          cat /tmp/py_info.txt | head -n 60 >> /tmp/full_comment.md
-          if [ -f "nbsoffline_inspection.json" ]; then
-            echo '```' >> /tmp/full_comment.md
-            echo "#### Inspection JSON" >> /tmp/full_comment.md
-            echo '```json' >> /tmp/full_comment.md
-            cat nbsoffline_inspection.json | head -n 100 >> /tmp/full_comment.md
-          fi
+          echo "#### Response Body Head" >> /tmp/full_comment.md
+          echo '```html' >> /tmp/full_comment.md
+          head -n 30 /tmp/resp.html >> /tmp/full_comment.md
           echo '```' >> /tmp/full_comment.md
           
           gh api /repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments -F body=@/tmp/full_comment.md || true
