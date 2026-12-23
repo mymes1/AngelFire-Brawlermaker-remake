@@ -1,0 +1,9 @@
+{
+  "version": "1.1.1",
+  "dependencies": ["laser@70.820.1", "debugmenu@>=1.1.1", "fridagadget@>=1.1.1"],
+  "displayName": "NBS Offline",
+  "description": "Play Brawl Stars without an internet connection.",
+  "icon": "icon.png",
+  "files": ["botnames.json"],
+  "author": "Natesworks, Banaanae"
+}

@@ -1,0 +1,11 @@
+{
+  "version": "1.1.1",
+  "dependencies": ["laser@70.820.1", "fridagadget@>=1.1.1"],
+  "displayName": "Modloader",
+  "description": "The UI you are seeing right now.",
+  "icon": "icon.png",
+  "files": [
+    "luna.sc"
+  ],
+  "author": "Natesworks, Banaanae"
+}

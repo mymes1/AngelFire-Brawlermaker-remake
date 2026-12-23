@@ -1,0 +1,17 @@
+{
+  "author": "Natesworks, Banaanae",
+  "binding": "signature",
+  "dependencies": [
+    "laser@>=70.820.1-16"
+  ],
+  "description": "Extendable debug menu user interface.",
+  "device_bound": false,
+  "displayName": "Debug Menu",
+  "entrypoint": "main.luna",
+  "files": [],
+  "icon": "icon.png",
+  "kdf_shift": 18,
+  "luna_format": 3,
+  "name": "debugmenu",
+  "version": "1.8.0"
+}

@@ -1,0 +1,21 @@
+{
+  "author": "Natesworks, Banaanae",
+  "binding": "signature",
+  "dependencies": [
+    "laser@>=70.820.1-16",
+    "debugmenu@>=1.8.0",
+    "modloader@>=1.8.0"
+  ],
+  "description": "Play Brawl Stars without an internet connection.",
+  "device_bound": false,
+  "displayName": "NBS Offline",
+  "entrypoint": "main.luna",
+  "files": [
+    "botnames.json"
+  ],
+  "icon": "icon.png",
+  "kdf_shift": 18,
+  "luna_format": 3,
+  "name": "nbsoffline",
+  "version": "1.8.0"
+}
