@@ -53,9 +53,12 @@ python3 app.py --test
 
 
 **Build Workflow (Tool APK & Windows EXE) :**
-The project includes an automated build workflow script (`build_workflow.py`) and a GitHub Actions workflow (`.github/workflows/build.yml`) to build both the Brawler Maker Tool Android APK and the Windows executable:
+The project includes support for building via Gradle (the original repo method), the automated build workflow script (`build_workflow.py`), and GitHub Actions CI/CD (`.github/workflows/build.yml`):
 
 ```bash
+# Build the Tool APK using the original repo Gradle method:
+./gradlew :android:assembleRelease
+
 # Build both the Brawler Maker Tool APK and the Windows EXE:
 python3 build_workflow.py --all
 
@@ -80,7 +83,7 @@ Built artifacts are output to the `dist/` directory:
 - `dist/AngelFire's Brawler Maker.exe` (Windows Executable for Brawler Maker)
 - `dist/AngelFire-BrawlerMaker-Standalone.zip` (Portable release bundle)
 
-In GitHub Actions, pushing to `main` or triggering `workflow_dispatch` automatically runs the multi-platform CI matrix: building the Windows `.exe` via PyInstaller on `windows-latest` and building the Android `.apk` on `ubuntu-latest`, uploading the compiled binaries as downloadable artifacts.
+In GitHub Actions, pushing to `main` or triggering `workflow_dispatch` automatically runs the multi-platform CI matrix: building the Windows `.exe` via PyInstaller on `windows-latest` and building the Android `.apk` via Gradle (`./gradlew :android:assembleRelease`) on `ubuntu-latest`, uploading the compiled binaries as downloadable artifacts.
 
 **Custom 3D Model Guide :**
 1. When configuring your brawler's appearance, click the **Model** dropdown.
