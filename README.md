@@ -1,6 +1,14 @@
 # AngelFire's Brawler Maker : Modding Tool for Brawl Stars
 This tool allows you to create playable brawlers by just filling in user-friendly values. It can even automatically export to an apk for you so you just have to play it on your phone !
 
+### New Features in this Version:
+- **Custom 3D Models Support:** Import custom 3D model files (`.scw`, `.glb`, `.dae`, `.obj`) directly into your brawler mod! Select your custom 3D model and choose which base brawler's animation rig/skeleton (Shelly, Colt, Bull, Primo, etc.) to attach it to.
+- **NBS Offline APK Support:** Full support for modern Brawl Stars offline clients including **NBS Offline** (Nate's Brawl Stars Offline). Directly download from [https://dl.natesworks.com/nbsoffline.apk](https://dl.natesworks.com/nbsoffline.apk) or select your local APK.
+- **Brawl Stars Offline v29 Support:** Retains full support for classic v29 reBrawl / S.B. clients.
+- **Custom 2D Textures:** Support for custom textures (`.png`, `.ktx`, `.pvr`).
+- **Resilient CSV Generation:** Version-agnostic header matching prevents column misalignment and game crashes.
+- **Security & Privacy:** Telemetry webhook token removed from source code; safe opt-in via environment variables.
+
 If you want to support future updates
 https://www.youtube.com/channel/UCqe_saetEaDRMExYE-y-7Gw
 
@@ -16,15 +24,39 @@ If you just want to see the presentation (UI may have changed since) and how to 
 Warning : When getting brawler maker, please use the latest release's exe to limit bugs, and get the latest features !
 
 Requirements :
-- Windows Computer
+- Windows / Linux / macOS Computer
+- Java (optional, for automatic APK signing via uber-apk-signer)
 
 **Text Installation Tutorial for windows :**
 - download exe from lastest release (https://github.com/AngelFireLA/AngelFire-Brawlermaker/releases/latest)
 - launch the .exe
-- - enjoy
+- enjoy
 
-**Text Tutorial for android :**
-- soon
+**Running from Source / Developer Mode :**
+```bash
+# Install dependencies
+pip install -r requirements.txt
+
+# Run the GUI
+python3 app.py
+
+# Run the automated test suite
+python3 test.py
+# or
+python3 app.py --test
+```
+
+**Custom 3D Model Guide :**
+1. When configuring your brawler's appearance, click the **Model** dropdown.
+2. Select **"Custom 3D model (select file after continuing)"**.
+3. Choose which brawler's animation rig/skeleton to use from the **Animation Rig** dropdown.
+4. When you click **Next**, a file dialog will prompt you to select your 3D model file (`*.scw`, `*.glb`, `*.dae`, `*.obj`).
+5. The tool will automatically copy the file into `assets/sc3d/` and configure `skin_confs.csv` with the custom geometry and base animations.
+
+**NBS Offline Guide :**
+1. Click **Start** -> **Automatic Export to APK**.
+2. Select **NBS Offline (Automatic Download)** to download `https://dl.natesworks.com/nbsoffline.apk` automatically, or choose **Select Base APK Manually** if you already downloaded `nbsoffline.apk`.
+3. Configure your brawler and export! Your output APK will be named `nbsoffline-AngelFire's BrawlerMaker.apk`.
 
 Features planned :
 https://trello.com/b/GAFAjjzQ/brawl-stars-brawl-maker
